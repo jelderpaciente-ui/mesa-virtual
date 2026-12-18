@@ -2450,16 +2450,33 @@ label.chk input{width:auto}
       send(c.conn, m);
     }
   }
+  const outQ = /* @__PURE__ */ new Map();
+  let outT = 0;
+  function qChg(m, except, fogKey, dmOnly) {
+    outQ.set(m.col + "/" + m.id + "|" + (except || "") + "|" + (fogKey || "") + "|" + (dmOnly ? 1 : 0), { m, except, fogKey, dmOnly });
+    if (!outT) outT = setTimeout(flushQ, 12);
+  }
+  function flushQ() {
+    outT = 0;
+    const q = [...outQ.values()];
+    outQ.clear();
+    for (const [pk, c] of conns) {
+      const l = [];
+      for (const e of q) {
+        if (e.except && e.except === pk) continue;
+        if (e.fogKey && !c.fogs.has(e.fogKey)) continue;
+        if (e.dmOnly && !c.dm) continue;
+        l.push(e.m);
+      }
+      if (l.length === 1) send(c.conn, l[0]);
+      else if (l.length) send(c.conn, { t: "batch", l });
+    }
+  }
   function afterHostChange(col, id, op, data, except) {
     if (isOwnPath(col)) return;
     const type = op === "delete" ? "removed" : "chg";
     const m = { t: "chg", col, id, op, data: op === "delete" ? null : store[col][id] };
-    if (col === "lib") {
-      for (const [pk, c] of conns) if (c.dm && pk !== except) send(c.conn, m);
-      return;
-    }
-    if (col === "fogs") bcast(m, id, except);
-    else bcast(m, null, except);
+    qChg(m, except, col === "fogs" ? id : null, col === "lib");
   }
   const rules = { ok: (col) => WRITE_CLIENT.includes(col) };
   const db = {
@@ -2904,6 +2921,10 @@ label.chk input{width:auto}
     });
   }
   function clientMsg(m, ready2) {
+    if (m.t === "batch") {
+      for (const x of m.l) clientMsg(x, ready2);
+      return;
+    }
     if (m.t === "init") {
       myPeerKey = m.you || myPeerKey;
       isDmRole = !!m.dm;
@@ -3608,6 +3629,7 @@ function drawAnchors(c, z) {
   }
 }
 function save(col, id, patch, opt) {
+  if (col === "scenes") MAC.clear();
   if (TW.size && ("x" in patch || "y" in patch)) TW.delete(col + "/" + id);
   if (col === "walls") S._wv = (S._wv || 0) + 1;
   opt = opt || {};
@@ -3707,6 +3729,7 @@ async function dbDelete(k) {
 }
 function del(col, id) {
   if (col === "walls") S._wv = (S._wv || 0) + 1;
+  if (col === "scenes") MAC.clear();
   const k = col + "/" + id;
   TW.delete(k);
   S[col].delete(id);
@@ -3717,6 +3740,7 @@ function del(col, id) {
 }
 function ingest(col, snap) {
   let ch = false;
+  if (col === "scenes") MAC.clear();
   for (const c of snap.docChanges()) {
     const id = c.doc.id, k = col + "/" + id;
     if (col === "walls") S._wv = (S._wv || 0) + 1;
@@ -3767,6 +3791,7 @@ function hasPending(k) {
   return pend.has(k) || inflight.has(k) || !!timers[k];
 }
 function ingestDoc(col, id, snap) {
+  if (col === "scenes") MAC.clear();
   const k = col + "/" + id;
   if (hasPending(k)) return;
   if (snap.exists) S[col].set(id, { ...snap.data() });
@@ -3940,27 +3965,36 @@ function tokImg(d) {
 }
 const DEFSC = { gs: 70, unit: 5 };
 const BOARD_GS = 70;
-const mapRect = (m) => {
-  const { w, h } = wsize(m);
-  return { x: num(m.x, 0), y: num(m.y, 0), w, h };
-};
+function geom(m) {
+  let g = m._g;
+  const x = num(m.x, 0), y = num(m.y, 0);
+  if (g && g.mx === m.x && g.my === m.y && g.mw === m.mw && g.mh === m.mh && g.ms === m.ms && g.rot === m.rot) return g;
+  const { w, h } = wsize(m), a = num(m.rot, 0) * Math.PI / 180, co = Math.cos(a), si = Math.sin(a), cx2 = x + w / 2, cy = y + h / 2;
+  const ex = (Math.abs(w * co) + Math.abs(h * si)) / 2, ey = (Math.abs(w * si) + Math.abs(h * co)) / 2;
+  g = { mx: m.x, my: m.y, mw: m.mw, mh: m.mh, ms: m.ms, rot: m.rot, r: { x, y, w, h }, c: { x: cx2, y: cy, w, h }, a, co, si, b: { x: cx2 - ex, y: cy - ey, w: ex * 2, h: ey * 2 } };
+  try {
+    Object.defineProperty(m, "_g", { value: g, writable: true, configurable: true, enumerable: false });
+  } catch (e) {
+    m._g = g;
+  }
+  return g;
+}
+const mapRect = (m) => geom(m).r;
 const mz = (m) => num(m.z, num(m.ts, 0));
 const mrot = (m) => num(m.rot, 0) * Math.PI / 180;
 function mapCtr(m) {
-  const r = mapRect(m);
-  return { x: r.x + r.w / 2, y: r.y + r.h / 2, w: r.w, h: r.h };
+  return geom(m).c;
 }
 function toLocal(m, x, y) {
-  const c = mapCtr(m), a = -mrot(m), dx = x - c.x, dy = y - c.y;
-  return { x: dx * Math.cos(a) - dy * Math.sin(a) + c.w / 2, y: dx * Math.sin(a) + dy * Math.cos(a) + c.h / 2 };
+  const g = geom(m), c = g.c, dx = x - c.x, dy = y - c.y;
+  return { x: dx * g.co + dy * g.si + c.w / 2, y: -dx * g.si + dy * g.co + c.h / 2 };
 }
 function fromLocal(m, lx, ly) {
   const c = mapCtr(m), a = mrot(m), dx = lx - c.w / 2, dy = ly - c.h / 2;
   return { x: c.x + dx * Math.cos(a) - dy * Math.sin(a), y: c.y + dx * Math.sin(a) + dy * Math.cos(a) };
 }
 function mapBox(m) {
-  const c = mapCtr(m), a = mrot(m), ex = (Math.abs(c.w * Math.cos(a)) + Math.abs(c.h * Math.sin(a))) / 2, ey = (Math.abs(c.w * Math.sin(a)) + Math.abs(c.h * Math.cos(a))) / 2;
-  return { x: c.x - ex, y: c.y - ey, w: ex * 2, h: ey * 2 };
+  return geom(m).b;
 }
 function inMap(m, x, y) {
   const l = toLocal(m, x, y), r = mapRect(m);
@@ -3972,7 +4006,17 @@ function mapFrame(c, m) {
   c.rotate(mrot(m));
   c.translate(-k.w / 2, -k.h / 2);
 }
+const MAC = /* @__PURE__ */ new Map();
 function mapAt(x, y, skip) {
+  if (skip !== void 0) return mapAtRaw(x, y, skip);
+  const key = Math.round(x) * 524288 + Math.round(y), c = MAC.get(key);
+  if (c !== void 0) return c;
+  const r = mapAtRaw(x, y);
+  if (MAC.size > 3e3) MAC.clear();
+  MAC.set(key, r);
+  return r;
+}
+function mapAtRaw(x, y, skip) {
   let best = null, bz = -Infinity;
   for (const [id, m] of S.scenes) {
     if (id === skip) continue;
@@ -5109,6 +5153,7 @@ function canSee(it) {
   if (it.col === "npcs" && (covered(d.x, d.y) || !seenAt(d.x, d.y))) return false;
   return true;
 }
+const TKG = /* @__PURE__ */ new Map();
 function drawTok(c, it, t, z) {
   const d = it.d, gs = gsz();
   const w = num(d.w, gs), h = num(d.h, gs);
@@ -5153,10 +5198,18 @@ function drawTok(c, it, t, z) {
       }
       c.drawImage(im, sx, sy, sw, sh, -w / 2, -h / 2, w, h);
     } else {
-      const g = c.createLinearGradient(0, -h / 2, 0, h / 2);
-      g.addColorStop(0, mix(kc, "#ffffff", 0.25));
-      g.addColorStop(1, mix(kc, "#000000", 0.45));
-      c.fillStyle = g;
+      let tc = TKG.get(kc);
+      if (!tc) {
+        tc = [mix(kc, "#ffffff", 0.25), mix(kc, "#000000", 0.45)];
+        TKG.set(kc, tc);
+      }
+      if (LITE) c.fillStyle = tc[0];
+      else {
+        const g = c.createLinearGradient(0, -h / 2, 0, h / 2);
+        g.addColorStop(0, tc[0]);
+        g.addColorStop(1, tc[1]);
+        c.fillStyle = g;
+      }
       c.fillRect(-w / 2, -h / 2, w, h);
       c.fillStyle = "#fff";
       c.font = `700 ${Math.min(w, h) * 0.5}px Georgia,serif`;
@@ -5217,15 +5270,21 @@ function drawTok(c, it, t, z) {
     c.restore();
     yy += bh + fs * 0.15;
   }
-  if (showName) {
+  if (showName && fs * z >= 7) {
     c.save();
     c.font = `600 ${fs}px system-ui,sans-serif`;
     c.textAlign = "center";
     c.textBaseline = "top";
-    c.lineWidth = fs * 0.28;
-    c.strokeStyle = "rgba(0,0,0,.85)";
-    c.lineJoin = "round";
-    c.strokeText(d.nm, d.x, yy);
+    if (LITE) {
+      const tw = Math.min(d.nm.length, 24) * fs * 0.58;
+      c.fillStyle = "rgba(0,0,0,.6)";
+      c.fillRect(d.x - tw / 2 - fs * 0.2, yy, tw + fs * 0.4, fs * 1.15);
+    } else {
+      c.lineWidth = fs * 0.28;
+      c.strokeStyle = "rgba(0,0,0,.85)";
+      c.lineJoin = "round";
+      c.strokeText(d.nm, d.x, yy);
+    }
     c.fillStyle = "#fff";
     c.fillText(d.nm, d.x, yy);
     c.restore();
@@ -5355,6 +5414,27 @@ function canEditFx() {
 }
 let cursorPos = null;
 const BGC = "#171a27";
+let MPL = null, MPD = null;
+function getMaps() {
+  const dv = dmView();
+  let ok = MPL && MPD === dv && MPL.src.length === S.scenes.size;
+  if (ok) {
+    let i = 0;
+    for (const [id, m] of S.scenes) {
+      const e = MPL.src[i++];
+      if (e.s !== m || e.g !== geom(m) || e.z !== m.z || e.ts !== m.ts || e.hid !== m.hid || e.id !== id) {
+        ok = false;
+        break;
+      }
+    }
+  }
+  if (ok) return MPL.list;
+  const src = [...S.scenes].map(([id, m]) => ({ id, s: m, g: geom(m), z: m.z, ts: m.ts, hid: m.hid }));
+  const list = src.map((e) => ({ id: e.id, s: e.s, r: e.g.r, b: e.g.b })).filter((m) => dv || !m.s.hid).sort((a, b) => mz(a.s) - mz(b.s));
+  MPL = { src, list };
+  MPD = dv;
+  return list;
+}
 function render(t) {
   const c = cx;
   c.setTransform(1, 0, 0, 1, 0, 0);
@@ -5364,7 +5444,8 @@ function render(t) {
   c.setTransform(DPR * z, 0, 0, DPR * z, -S.view.x * z * DPR, -S.view.y * z * DPR);
   const gs = gsz(), vx0 = S.view.x, vy0 = S.view.y, vx1 = vx0 + CW / z, vy1 = vy0 + CH / z;
   const inV = (x, y, r) => x + r >= vx0 && x - r <= vx1 && y + r >= vy0 && y - r <= vy1;
-  const maps = [...S.scenes].map(([id, m]) => ({ id, s: m, r: mapRect(m), b: mapBox(m) })).filter((m) => dmView() || !m.s.hid).sort((a, b) => mz(a.s) - mz(b.s));
+  MAC.clear();
+  const maps = getMaps();
   const used = /* @__PURE__ */ new Set(), vis = [], mapsTool = dmView() && S.tool === "maps";
   for (const m of maps) {
     const r = m.r, sc = m.s, b = m.b;
@@ -5740,7 +5821,7 @@ function animating() {
   if (stt.turn >= 0 && stt.init.length) return true;
   return false;
 }
-let lastAnim = 0;
+let lastAnim = 0, rEma = 4;
 function loop(ts) {
   requestAnimationFrame(loop);
   stepTW(ts);
@@ -5749,10 +5830,13 @@ function loop(ts) {
     drawPreviews(t);
   }
   if (!dirty && !animating()) return;
-  if (LITE && !dirty && ts - lastAnim < 48) return;
+  const minGap = Math.min(70, Math.max(LITE ? 30 : 0, rEma * 1.6));
+  if (ts - lastAnim < minGap) return;
   lastAnim = ts;
   dirty = false;
+  const r0 = performance.now();
   render(t);
+  rEma = rEma * 0.8 + (performance.now() - r0) * 0.2;
   if (S.tool === "fog" && cursorPos && !act) drawFogCursor();
 }
 function drawFogCursor() {
@@ -8282,9 +8366,13 @@ async function start(hot2) {
       room = r;
       r.onPeers((ch) => {
         S.peers = ch.peers;
-        uiDirty = true;
         dirty = true;
-        setNet();
+        const sg = ch.peers.map((p) => p.peer + "|" + (p.presence && p.presence.n) + "|" + (p.presence && p.presence.d) + (p.dm ? 1 : 0)).join();
+        if (sg !== S._psg) {
+          S._psg = sg;
+          uiDirty = true;
+          setNet();
+        }
       });
       r.onConnection(() => setNet());
       r.on("ping", (m) => addPing(m.data));
