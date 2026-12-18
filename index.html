@@ -2566,6 +2566,7 @@ label.chk input{width:auto}
   }
   const assetCache = /* @__PURE__ */ new Map();
   const assetWait = /* @__PURE__ */ new Map();
+  const assetParts = /* @__PURE__ */ new Map();
   const assets = {
     async upload(blob) {
       const id = rid(14);
@@ -2602,7 +2603,7 @@ label.chk input{width:auto}
         const r = await new Promise((res, rej) => {
           assetWait.set(id, (assetWait.get(id) || []).concat([{ res, rej }]));
           if (assetWait.get(id).length === 1) send(hostConn, { t: "getasset", id });
-          setTimeout(() => rej(new Error("timeout")), 9e4);
+          setTimeout(() => rej(new Error("timeout")), 3e5);
         });
         return URL.createObjectURL(new Blob([r.buf], { type: r.type }));
       }
@@ -2793,7 +2794,22 @@ label.chk input{width:auto}
       return;
     }
     if (m.t === "getasset") {
-      getAssetLocal(m.id).then((a) => send(conn, a ? { t: "asset", id: m.id, buf: a.buf, type: a.type } : { t: "asset", id: m.id, missing: true }));
+      getAssetLocal(m.id).then(async (a) => {
+        if (!a) {
+          send(conn, { t: "asset", id: m.id, missing: true });
+          return;
+        }
+        const B = a.buf, CH = 262144;
+        if (!B || B.byteLength <= CH * 1.5) {
+          send(conn, { t: "asset", id: m.id, buf: B, type: a.type });
+          return;
+        }
+        const n = Math.ceil(B.byteLength / CH);
+        for (let i = 0; i < n; i++) {
+          send(conn, { t: "asp", id: m.id, i, n, type: a.type, buf: B.slice(i * CH, (i + 1) * CH) });
+          if (i % 8 === 7) await new Promise((r) => setTimeout(r, 15));
+        }
+      });
       return;
     }
     if (m.t === "putasset") {
@@ -3023,6 +3039,26 @@ label.chk input{width:auto}
     }
     if (m.t === "emit") {
       deliver(m.topic, m.data, m.from);
+      return;
+    }
+    if (m.t === "asp") {
+      let a = assetParts.get(m.id);
+      if (!a) {
+        a = { p: new Array(m.n), got: 0, n: m.n, type: m.type };
+        assetParts.set(m.id, a);
+      }
+      if (!a.p[m.i]) {
+        a.p[m.i] = m.buf;
+        a.got++;
+      }
+      if (a.got === a.n) {
+        assetParts.delete(m.id);
+        const w = assetWait.get(m.id) || [];
+        assetWait.delete(m.id);
+        new Response(new Blob(a.p)).arrayBuffer().then((ab) => {
+          for (const x of w) x.res({ buf: ab, type: a.type });
+        });
+      }
       return;
     }
     if (m.t === "asset") {
@@ -3296,6 +3332,16 @@ label.chk input{width:auto}
 
       <section id="t-lib" hidden>
         <p id="libHint" class="hint"></p>
+        <div id="musBox" style="display:none">
+          <h3>🎵 Sonidos <span id="musN" class="chip"></span></h3>
+          <div id="musNow" class="list"></div>
+          <div class="btns"><button id="musAdd" class="on" title="Sube uno o varios archivos MP3 (cualquier duración)">⬆ Subir MP3…</button><button id="musStop" title="Detener todos los sonidos para todos">⏹ Parar todo</button></div>
+          <input id="musFile" type="file" accept="audio/*,.mp3,.ogg,.wav,.m4a,.aac,.flac,.opus" multiple hidden>
+          <label>Carpeta para los que subas <input id="musFolder" type="text" maxlength="30" list="libFoList" placeholder="Ej.: Ambiente, Combate, Taberna"></label>
+          <input id="musSearch" type="text" placeholder="Buscar en mis sonidos…">
+          <div id="musList" class="list" style="margin-top:6px"></div>
+          <p class="hint">▶ suena para todos los jugadores (ellos deben tener 🔊 activado). 🎧 lo oyes solo tú. 🔁 repite sin parar.</p>
+        </div>
         <label>Nombre (opcional) <input id="libName" type="text" maxlength="40" placeholder="Ej.: Taberna, Árbol, Horda de goblins"></label>
         <label>Carpeta <input id="libFolder" type="text" maxlength="30" list="libFoList" placeholder="Ej.: Enemigos, Tienda, Mis personajes"></label>
         <datalist id="libFoList"></datalist>
@@ -3782,6 +3828,7 @@ function ingest(col, snap) {
     ch = true;
   }
   if (ch) afterData();
+  if (col === "world") musSeed();
   if (!snap.metadata.fromCache && !loaded) {
     loaded = true;
     setNet();
@@ -3817,6 +3864,7 @@ function afterData() {
     if (!S.me.dm) goHome(hm);
   }
   if (loaded && S.me.dm && !S._migT) S._migT = setTimeout(migrateLegacy, 2200);
+  musSync();
   dirty = true;
   uiDirty = true;
 }
@@ -4530,14 +4578,424 @@ function sndSet(on) {
     SND.on = true;
     if (!SND.timer) SND.timer = setInterval(sndTick, 200);
     sndTick();
+    try {
+      musUnlock();
+    } catch (e) {
+    }
   } else {
     SND.on = false;
     for (const id of [...SND.voices.keys()]) sndKill(id);
     clearInterval(SND.timer);
     SND.timer = null;
+    try {
+      musKillAll();
+    } catch (e) {
+    }
   }
   sndSync();
+  try {
+    musSync();
+  } catch (e) {
+  }
 }
+const MUS = { ch: [], n: 0, urls: /* @__PURE__ */ new Map(), seen: /* @__PURE__ */ new Set(), hint: /* @__PURE__ */ new Set(), ready: false, sig: "", on: null, rows: "", errT: 0, pv: null };
+const MUS_MAX = 4;
+const SILENT = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAABErAAABAAgAZGF0YQAAAAA=";
+const musDoc = () => S.world.get("snd") || { n: 0, items: [] };
+const musItems = () => {
+  const d = musDoc();
+  return (Array.isArray(d.items) ? d.items : []).filter((i) => i && typeof i.id === "string" && typeof i.aid === "string" && /^[\w.-]{1,80}$/.test(i.aid)).slice(0, 12);
+};
+function musChans() {
+  if (MUS.ch.length || !SND.ctx) return MUS.ch;
+  for (let i = 0; i <= MUS_MAX; i++) {
+    const el = new Audio();
+    el.preload = "auto";
+    let g;
+    try {
+      const nd = SND.ctx.createMediaElementSource(el);
+      g = SND.ctx.createGain();
+      g.gain.value = 0;
+      nd.connect(g);
+      g.connect(SND.master);
+    } catch (e) {
+      console.warn("mus", e);
+      return MUS.ch;
+    }
+    const c = { el, g, id: null, it: null, tk: 0, pv: i === MUS_MAX };
+    el.addEventListener("ended", () => musEnded(c));
+    el.addEventListener("error", () => {
+      if (c.id) musErr(c);
+    });
+    MUS.ch.push(c);
+  }
+  return MUS.ch;
+}
+function musUnlock() {
+  for (const c of musChans()) {
+    if (c.id) continue;
+    try {
+      c.el.src = SILENT;
+      const p = c.el.play();
+      if (p && p.catch) p.catch(() => {
+      });
+    } catch (e) {
+    }
+  }
+}
+function musUrl(aid) {
+  let p = MUS.urls.get(aid);
+  if (p) return p;
+  p = window.__assetSrc ? window.__assetSrc(aid) : fetch("/_blob/" + aid).then((r) => {
+    if (!r.ok) throw new Error("http");
+    return r.blob();
+  }).then((b) => URL.createObjectURL(b));
+  p.catch(() => MUS.urls.delete(aid));
+  MUS.urls.set(aid, p);
+  if (MUS.urls.size > 8) {
+    for (const [k, v] of MUS.urls) {
+      if (k === aid || MUS.ch.some((c) => c.it && c.it.aid === k)) continue;
+      MUS.urls.delete(k);
+      if (!window.__assetSrc) v.then((u) => URL.revokeObjectURL(u)).catch(() => {
+      });
+      break;
+    }
+  }
+  return p;
+}
+function musPlay(c, it) {
+  c.id = it.id;
+  c.it = it;
+  const tk = c.tk = ++MUS.n;
+  c.el.loop = !!it.loop;
+  musUrl(it.aid).then((u) => {
+    if (c.tk !== tk || c.id !== it.id) return;
+    c.el.src = u;
+    try {
+      c.el.currentTime = 0;
+    } catch (e) {
+    }
+    c.g.gain.cancelScheduledValues(0);
+    c.g.gain.value = 0;
+    if (!it.ps) {
+      const p = c.el.play();
+      if (p && p.catch) p.catch((e) => {
+        if (c.tk === tk) musErr(c, e);
+      });
+    }
+    c.g.gain.setTargetAtTime(clamp(num(it.vol, 0.8), 0, 1), SND.ctx.currentTime, 0.05);
+    uiDirty = true;
+  }).catch((e) => {
+    if (c.tk === tk) musErr(c, e);
+  });
+}
+function musFree(c, fade) {
+  c.id = null;
+  c.it = null;
+  c.tk = ++MUS.n;
+  try {
+    c.g.gain.cancelScheduledValues(0);
+    c.g.gain.setTargetAtTime(0, SND.ctx.currentTime, 0.06);
+  } catch (e) {
+  }
+  const tk = c.tk;
+  setTimeout(() => {
+    if (c.tk === tk && !c.id) {
+      try {
+        c.el.pause();
+      } catch (e) {
+      }
+    }
+  }, fade ? 260 : 0);
+  uiDirty = true;
+}
+function musApply(c, it) {
+  const o = c.it || {};
+  c.it = it;
+  if (!!o.loop !== !!it.loop) c.el.loop = !!it.loop;
+  if (o.vol !== it.vol) try {
+    c.g.gain.setTargetAtTime(clamp(num(it.vol, 0.8), 0, 1), SND.ctx.currentTime, 0.05);
+  } catch (e) {
+  }
+  if (!!o.ps !== !!it.ps) {
+    if (it.ps) c.el.pause();
+    else {
+      const p = c.el.play();
+      if (p && p.catch) p.catch(() => {
+      });
+    }
+  }
+}
+function musErr(c, e) {
+  const it = c.it, id = c.id;
+  if (!id) return;
+  const pv = c.pv;
+  musFree(c, false);
+  MUS.pv = null;
+  const t = Date.now();
+  if (t - MUS.errT > 4e3) {
+    MUS.errT = t;
+    toast("No se pudo reproducir ese sonido (archivo da\xF1ado o todav\xEDa descarg\xE1ndose)", 3500);
+  }
+  if (!pv && isDM()) musRemove(id);
+}
+function musEnded(c) {
+  if (!c.id) return;
+  const id = c.id, pv = c.pv;
+  musFree(c, false);
+  if (pv) {
+    MUS.pv = null;
+    uiDirty = true;
+    return;
+  }
+  if (isDM()) musRemove(id);
+}
+function musSeed() {
+  if (MUS.ready) return;
+  MUS.ready = true;
+  const its = musItems();
+  for (const i of its) if (!i.loop) MUS.seen.add(i.id);
+  if (isDM() && its.some((i) => !i.loop)) musWrite(its.filter((i) => i.loop));
+  musSync();
+  if (!SND.on && its.some((i) => i.loop)) {
+    for (const i of its) MUS.hint.add(i.id);
+    toast("\u{1F3B5} Suena m\xFAsica de ambiente: toca \u{1F50A} para o\xEDrla", 5e3);
+  }
+}
+function musSync() {
+  if (!MUS.ready) return;
+  const items = musItems(), sg = JSON.stringify(items) + (SND.on ? 1 : 0);
+  if (sg === MUS.sig) return;
+  MUS.sig = sg;
+  uiDirty = true;
+  const want = new Set(items.map((i) => i.id));
+  if (SND.on && SND.ctx) {
+    const cs = musChans();
+    for (const it of items) {
+      const c = cs.find((x) => x.id === it.id && !x.pv);
+      if (c) {
+        musApply(c, it);
+        continue;
+      }
+      if (!it.loop && MUS.seen.has(it.id)) continue;
+      MUS.seen.add(it.id);
+      const f = cs.slice(0, MUS_MAX).find((x) => !x.id);
+      if (f) musPlay(f, it);
+    }
+    for (const c of cs) if (c.id && !c.pv && !want.has(c.id)) musFree(c, true);
+  } else {
+    let nw = false;
+    for (const it of items) {
+      if (!MUS.hint.has(it.id)) {
+        MUS.hint.add(it.id);
+        nw = true;
+      }
+      if (!it.loop) MUS.seen.add(it.id);
+    }
+    if (nw && MUS.ready) toast("\u{1F3B5} El DM puso un sonido: toca \u{1F50A} para o\xEDrlo", 4500);
+  }
+}
+function musKillAll() {
+  for (const c of MUS.ch) if (c.id) musFree(c, false);
+  MUS.pv = null;
+  MUS.sig = "";
+}
+function musWrite(items) {
+  const d = musDoc();
+  save("world", "snd", { n: num(d.n, 0) + 1, items }, { replace: true });
+  musSync();
+}
+function musRemove(id) {
+  if (!isDM()) return;
+  musWrite(musItems().filter((i) => i.id !== id));
+}
+function musSet(id, p) {
+  if (!isDM()) return;
+  musWrite(musItems().map((i) => i.id === id ? { ...i, ...p } : i));
+}
+function musPlayAll(eid) {
+  if (!isDM()) return;
+  const e = S.lib.get(eid);
+  if (!e || !e.snd) return;
+  if (!SND.on) sndSet(true);
+  if (!SND.on || !SND.ctx) return;
+  musUnlock();
+  const its = musItems();
+  if (its.length >= MUS_MAX) {
+    toast("Ya suenan " + MUS_MAX + " sonidos a la vez: det\xE9n alguno", 3e3);
+    return;
+  }
+  const it = { id: uid(), aid: e.snd.aid, nm: str(e.nm, 40), vol: clamp(num(e.vol, 0.8), 0, 1), loop: e.lp ? 1 : 0, ps: 0 };
+  its.push(it);
+  musWrite(its);
+}
+function musPreview(eid) {
+  const e = S.lib.get(eid);
+  if (!e || !e.snd) return;
+  if (!SND.on) sndSet(true);
+  if (!SND.on || !SND.ctx) return;
+  musUnlock();
+  const c = musChans()[MUS_MAX];
+  if (!c) return;
+  if (MUS.pv === eid) {
+    musFree(c, true);
+    MUS.pv = null;
+    uiDirty = true;
+    return;
+  }
+  if (c.id) musFree(c, false);
+  MUS.pv = eid;
+  musPlay(c, { id: "pv", aid: e.snd.aid, vol: 0.8, loop: 0, ps: 0 });
+  uiDirty = true;
+}
+function musDur(f) {
+  return new Promise((res) => {
+    const a = new Audio(), u = URL.createObjectURL(f);
+    let done = false;
+    const end = (v) => {
+      if (done) return;
+      done = true;
+      URL.revokeObjectURL(u);
+      res(v);
+    };
+    a.preload = "metadata";
+    a.onloadedmetadata = () => end(isFinite(a.duration) ? a.duration : 0);
+    a.onerror = () => end(0);
+    a.src = u;
+    setTimeout(() => end(0), 5e3);
+  });
+}
+async function musUpload(files) {
+  if (!isDM() || !files.length) return;
+  const fo = str($("#musFolder").value, 30).trim();
+  let ok = 0, i = 0;
+  for (const f of files) {
+    i++;
+    if (!(/^audio\//.test(f.type) || /\.(mp3|ogg|oga|wav|m4a|aac|flac|opus|weba)$/i.test(f.name))) {
+      toast("\xAB" + f.name + "\xBB no es un archivo de audio", 3500);
+      continue;
+    }
+    const mx = window.__P2P ? 80 : 32;
+    if (f.size > mx * 1048576) {
+      toast("\xAB" + f.name + "\xBB pesa m\xE1s de " + mx + " MB", 4500);
+      continue;
+    }
+    toast("Subiendo " + i + "/" + files.length + ": " + f.name + " (" + (f.size / 1048576).toFixed(1) + " MB)\u2026", 12e4);
+    try {
+      const dur = await musDur(f);
+      const b = f.type ? f : new Blob([f], { type: "audio/mpeg" });
+      const r = await assets.upload(b);
+      save("lib", uid(), { nm: f.name.replace(/\.[^.]+$/, "").slice(0, 40) || "Sonido", fo, snd: { aid: r.id, dur: Math.round(dur * 10) / 10, sz: f.size }, lp: 0, vol: 0.8, ts: Date.now() }, { replace: true });
+      ok++;
+    } catch (e) {
+      console.warn("mus upload", e);
+      const un = e && (e.code === "unsupported_type" || /unsupported/i.test(String(e.message || "")));
+      toast(un ? "Esta versi\xF3n (dentro de claude.ai) no admite subir audio. Usa la versi\xF3n independiente (el enlace de GitHub Pages)." : "No pude subir \xAB" + f.name + "\xBB", un ? 7e3 : 4500);
+    }
+  }
+  if (ok) toast("\u2714 " + ok + " sonido" + (ok === 1 ? "" : "s") + " guardado" + (ok === 1 ? "" : "s") + " en tu biblioteca", 3e3);
+  else toast("", 1);
+}
+const fmtT = (t) => {
+  t = Math.max(0, Math.round(num(t, 0)));
+  return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0");
+};
+function renderMus(dm) {
+  const box = $("#musBox");
+  box.style.display = dm ? "" : "none";
+  if (!dm) return;
+  const its = musItems();
+  const rsig = JSON.stringify([its.map((i) => [i.id, i.nm, i.loop, i.ps]), SND.on]);
+  if (MUS.rows !== rsig) {
+    MUS.rows = rsig;
+    const l = $("#musNow");
+    l.textContent = "";
+    if (!its.length) l.append(E("div", { class: "hint", text: "Nada suena ahora." }));
+    for (const i of its) {
+      l.append(E(
+        "div",
+        { style: "flex-wrap:wrap" },
+        E("span", { class: "nm", text: "\u{1F3B5} " + str(i.nm, 40), style: "flex:1 1 60%" }),
+        E("span", { class: "hint", style: "margin:0", id: "mt_" + i.id, text: "" }),
+        E("button", { title: i.ps ? "Reanudar" : "Pausar", text: i.ps ? "\u25B6" : "\u23F8", onclick: () => musSet(i.id, { ps: i.ps ? 0 : 1 }) }),
+        E("button", { title: "Repetir sin parar", class: i.loop ? "on" : "", text: "\u{1F501}", onclick: () => musSet(i.id, { loop: i.loop ? 0 : 1 }) }),
+        E("button", { class: "danger", title: "Detener", text: "\u23F9", onclick: () => musRemove(i.id) }),
+        E("input", { type: "range", min: 0, max: 1, step: 0.01, value: num(i.vol, 0.8), style: "flex:1 1 100%", title: "Volumen de este sonido", oninput: (ev) => musSet(i.id, { vol: +ev.target.value }) })
+      ));
+    }
+  }
+  const q = ($("#musSearch").value || "").trim().toLowerCase();
+  const ents = [...S.lib].filter(([, d]) => d.snd && (!q || str(d.nm, 40).toLowerCase().includes(q) || str(d.fo, 30).toLowerCase().includes(q))).sort((a, b) => {
+    const fa = a[1].fo || "", fb = b[1].fo || "";
+    if (fa !== fb) {
+      if (!fa) return -1;
+      if (!fb) return 1;
+      return fa.localeCompare(fb, "es");
+    }
+    return num(b[1].ts, 0) - num(a[1].ts, 0);
+  });
+  const total = [...S.lib.values()].filter((d) => d.snd).length;
+  if (sig("mus", [ents.map(([i, d]) => [i, d.nm, d.fo, d.lp, d.snd && d.snd.dur]), [...S.libFold], S.libEdit, q, total, MUS.pv])) {
+    $("#musN").textContent = total;
+    const l = $("#musList");
+    l.textContent = "";
+    if (!total) l.append(E("div", { class: "hint", text: "Vac\xEDo. Pulsa \xABSubir MP3\u2026\xBB y elige tus archivos." }));
+    let lastF2 = null;
+    const fc = {};
+    for (const [, d] of ents) fc[d.fo || ""] = (fc[d.fo || ""] || 0) + 1;
+    for (const [id, d] of ents) {
+      const f = d.fo || "";
+      if (f !== lastF2) {
+        lastF2 = f;
+        if (f) l.append(E("div", { style: "font-weight:600;color:var(--ac);background:var(--pn2)", onclick: () => {
+          const k = "s:" + f;
+          if (S.libFold.has(k)) S.libFold.delete(k);
+          else S.libFold.add(k);
+          uiDirty = true;
+        } }, (S.libFold.has("s:" + f) && !q ? "\u25B8 " : "\u25BE ") + "\u{1F4C1} " + f + " (" + fc[f] + ")"));
+      }
+      if (f && S.libFold.has("s:" + f) && !q && id !== S.libEdit) continue;
+      const sn = d.snd || {};
+      l.append(E(
+        "div",
+        { style: "flex-wrap:wrap" },
+        E("span", { class: "nm", text: "\u{1F3B5} " + str(d.nm, 40), style: "flex:1 1 100%", onclick: () => musPlayAll(id) }),
+        E("span", { class: "hint", style: "flex:1;margin:0", text: (sn.dur ? fmtT(sn.dur) : "?:??") + " \xB7 " + (num(sn.sz, 0) / 1048576).toFixed(1) + " MB" }),
+        E("button", { class: "on", title: "Reproducir para todos", text: "\u25B6", onclick: () => musPlayAll(id) }),
+        E("button", { class: MUS.pv === id ? "on" : "", title: "Escuchar solo yo", text: MUS.pv === id ? "\u23F9" : "\u{1F3A7}", onclick: () => musPreview(id) }),
+        E("button", { class: d.lp ? "on" : "", title: d.lp ? "Repite sin parar (activado)" : "Repetir sin parar", text: "\u{1F501}", onclick: () => save("lib", id, { lp: d.lp ? 0 : 1 }) }),
+        E("button", { title: "Renombrar o cambiar de carpeta", text: "\u270E", onclick: () => {
+          S.libEdit = S.libEdit === id ? null : id;
+          uiDirty = true;
+        } }),
+        E("button", { class: "danger", title: "Borrar de la biblioteca", text: "\u{1F5D1}", onclick: () => {
+          if (MUS.pv === id && MUS.ch[MUS_MAX]) musFree(MUS.ch[MUS_MAX], false);
+          MUS.pv = null;
+          del("lib", id);
+        } })
+      ));
+      if (S.libEdit === id) l.append(E(
+        "div",
+        { style: "flex-wrap:wrap;background:var(--pn2)" },
+        E("input", { type: "text", value: str(d.nm, 40), maxlength: 40, placeholder: "Nombre", style: "flex:1 1 100%", onchange: (ev) => save("lib", id, { nm: ev.target.value.slice(0, 40) }) }),
+        E("input", { type: "text", value: str(d.fo, 30), maxlength: 30, list: "libFoList", placeholder: "Carpeta", style: "flex:1 1 100%", onchange: (ev) => save("lib", id, { fo: ev.target.value.slice(0, 30).trim() }) }),
+        E("label", { class: "hint", style: "flex:1 1 100%;margin:0" }, "Volumen al reproducir ", E("input", { type: "range", min: 0, max: 1, step: 0.01, value: num(d.vol, 0.8), onchange: (ev) => save("lib", id, { vol: +ev.target.value }) }))
+      ));
+    }
+  }
+}
+setInterval(() => {
+  if (!MUS.ch.length || curTab !== "lib" || !isDM()) return;
+  for (const c of MUS.ch) {
+    if (!c.id || c.pv) continue;
+    const e = document.getElementById("mt_" + c.id);
+    if (e) {
+      const du = c.el.duration;
+      e.textContent = fmtT(c.el.currentTime) + (isFinite(du) && du > 0 ? " / " + fmtT(du) : "");
+    }
+  }
+}, 500);
+setTimeout(musSeed, 3500);
 const LD = { torch: 6, fire: 4, magic: 3, holy: 5 };
 const WK = { wall: ["Muro", "#ff8a3d"], door: ["Puerta", "#4dd0ff"], light: ["Bloquea solo la luz", "#ffd24a"], sight: ["Bloquea solo la vista", "#b48cff"] };
 const lightOfFx = (d) => d.lt !== void 0 ? Math.max(0, num(d.lt, 0)) : LD[d.type] || 0;
@@ -7845,7 +8303,8 @@ function syncLibPane() {
   const hint = dm ? "Guarda fichas, PNJ, enemigos, objetos o conjuntos enteros (con sus efectos) en carpetas y col\xF3calos cuantas veces quieras. Los jugadores no ven esta biblioteca." : "Tu biblioteca personal: guarda tus personajes y objetos en carpetas y vuelve a ponerlos en la mesa cuando quieras. Solo t\xFA la ves.";
   if ($("#libHint").textContent !== hint) $("#libHint").textContent = hint;
   const q = ($("#libSearch").value || "").trim().toLowerCase();
-  const ents = [...S.lib].filter(([, d]) => !q || str(d.nm, 40).toLowerCase().includes(q) || str(d.fo, 30).toLowerCase().includes(q)).sort((a, b) => {
+  const objN = [...S.lib.values()].filter((d) => !d.snd).length;
+  const ents = [...S.lib].filter(([, d]) => !d.snd && (!q || str(d.nm, 40).toLowerCase().includes(q) || str(d.fo, 30).toLowerCase().includes(q))).sort((a, b) => {
     const fa = a[1].fo || "", fb = b[1].fo || "";
     if (fa !== fb) {
       if (!fa) return -1;
@@ -7854,11 +8313,12 @@ function syncLibPane() {
     }
     return num(b[1].ts, 0) - num(a[1].ts, 0);
   });
-  if (sig("lib", [ents.map(([i, d]) => [i, d.nm, d.fo, (d.items || []).length, (d.fxs || []).length]), S.stamp, [...S.libFold], S.libEdit, q, S.lib.size])) {
-    $("#libN").textContent = S.lib.size;
+  renderMus(dm);
+  if (sig("lib", [ents.map(([i, d]) => [i, d.nm, d.fo, (d.items || []).length, (d.fxs || []).length]), S.stamp, [...S.libFold], S.libEdit, q, objN])) {
+    $("#libN").textContent = objN;
     const l = $("#libList");
     l.textContent = "";
-    if (!S.lib.size) l.append(E("div", { class: "hint", text: "Vac\xEDa. Selecciona algo y pulsa \u2B50 Guardar selecci\xF3n." }));
+    if (!objN) l.append(E("div", { class: "hint", text: "Vac\xEDa. Selecciona algo y pulsa \u2B50 Guardar selecci\xF3n." }));
     let lastF2 = null;
     const fcount = {};
     for (const [, d] of ents) fcount[d.fo || ""] = (fcount[d.fo || ""] || 0) + 1;
@@ -8183,6 +8643,18 @@ $("#scSel").onchange = (e) => {
 };
 $("#bShow").onclick = showPlayersHere;
 $("#bSnd").onclick = () => sndSet(!SND.on);
+$("#musAdd").onclick = () => $("#musFile").click();
+$("#musFile").onchange = (e) => {
+  const fs = [...e.target.files];
+  e.target.value = "";
+  musUpload(fs);
+};
+$("#musStop").onclick = () => {
+  if (isDM()) musWrite([]);
+};
+$("#musSearch").oninput = () => {
+  uiDirty = true;
+};
 $("#bLite").textContent = "\u26A1";
 $("#bLite").title = LITE ? "Modo ligero: activado (clic para desactivar)" : "Modo ligero: desactivado (clic para activar, para tel\xE9fonos lentos)";
 $("#bLite").classList.toggle("on", LITE);
@@ -8359,6 +8831,7 @@ async function start(hot2) {
   } else {
     loaded = true;
     afterData();
+    musSeed();
   }
   if (cl && cl.use) {
     cl.use("room").then((r) => {
