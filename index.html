@@ -3379,6 +3379,7 @@ label.chk input{width:auto}
     <li><b>Atajos:</b> V mover · R regla · P dibujar · Z zona · E borrar · G señal · F niebla · C cuadrícula · Supr borra · Ctrl+D duplica · flechas mueven una casilla.</li>
       <li><b>Anclar:</b> clic derecho sobre tu ficha → <i>⚓ Anclar a otra ficha…</i> y haz clic en la otra; se mueven juntas. Con <i>Soltar ancla</i> se separan.</li>
     <li><b>Jugadores (DM):</b> toca «● en línea» arriba o abre la pestaña <i>Mesa</i> para ver quién está conectado, darle el rol de DM o expulsarlo.</li>
+      <li><b>Atacar:</b> herramienta ⚔️ <i>Atacar</i> (tecla A). Elige el tipo (corte, corte mágico, disparo, disparo mágico), haz clic en la ficha que ataca y luego en el objetivo. El corte sale en la dirección del enemigo (8 direcciones) y los disparos viajan hasta él; todos lo ven. Un jugador solo puede atacar con sus propias fichas.</li>
   </ul>
   <h2 style="margin-top:14px">Invitar a tus amigos</h2>
   <ol>
@@ -5556,6 +5557,8 @@ function render(t) {
     }
   }
   drawGhost(c, z, { gs });
+  drawAtks(c, z, now);
+  drawAtkUI(c, z, now);
   drawAction(c, z, scene() || DEFSC);
   for (const p of S.peers) {
     if (p.isMe) continue;
@@ -5724,7 +5727,7 @@ function drawGhost(c, z, sc) {
   c.restore();
 }
 function animating() {
-  if (S.pings.length || act) return true;
+  if (S.pings.length || S.atks.length || act || S.tool === "attack" && S.atk.from) return true;
   for (const it of L.fx) {
     if (!it.d.hid || dmView()) return true;
   }
@@ -5919,6 +5922,10 @@ cv.addEventListener("pointerdown", (e) => {
     return;
   }
   const tool = S.tool;
+  if (tool === "attack") {
+    if (e.button === 0) atkClick(w);
+    return;
+  }
   if (tool === "select") {
     if (S.stamp) {
       const en = S.lib.get(S.stamp);
@@ -6088,7 +6095,7 @@ cv.addEventListener("pointermove", (e) => {
       lastPresence = now;
       sendPresence(w, null);
     }
-    if (S.tool === "fog" || S.stamp || S.wd) dirty = true;
+    if (S.tool === "fog" || S.stamp || S.wd || S.tool === "attack") dirty = true;
     return;
   }
   if (act.type === "pan") {
@@ -6486,7 +6493,7 @@ addEventListener("keydown", (e) => {
     return;
   }
   const k = e.key.toLowerCase();
-  const tools = { v: "select", m: "maps", w: "wall", r: "ruler", p: "pen", z: "zone", e: "erase", g: "ping", f: "fog", c: "calib" };
+  const tools = { v: "select", m: "maps", w: "wall", r: "ruler", p: "pen", z: "zone", e: "erase", g: "ping", a: "attack", f: "fog", c: "calib" };
   if (!e.ctrlKey && !e.metaKey && tools[k]) {
     if ((k === "f" || k === "c" || k === "m" || k === "w") && !isDM()) return;
     setTool(tools[k]);
@@ -6538,7 +6545,7 @@ addEventListener("keydown", (e) => {
 addEventListener("keyup", (e) => {
   if (e.code === "Space") space = false;
 });
-const TOOLS = [["select", "\u270B", "Mover", "V"], ["maps", "\u{1F5FA}\uFE0F", "Mapas", "M", 1], ["wall", "\u{1F9F1}", "Muros", "W", 1], ["ruler", "\u{1F4CF}", "Regla", "R"], ["pen", "\u270F\uFE0F", "Dibujar", "P"], ["zone", "\u2B55", "Zona", "Z"], ["erase", "\u{1F9FD}", "Borrar", "E"], ["ping", "\u{1F4CD}", "Se\xF1al", "G"], ["fog", "\u{1F32B}\uFE0F", "Niebla", "F", 1], ["calib", "\u{1F4D0}", "Cuadr\xEDcula", "C", 1]];
+const TOOLS = [["select", "\u270B", "Mover", "V"], ["maps", "\u{1F5FA}\uFE0F", "Mapas", "M", 1], ["wall", "\u{1F9F1}", "Muros", "W", 1], ["ruler", "\u{1F4CF}", "Regla", "R"], ["pen", "\u270F\uFE0F", "Dibujar", "P"], ["zone", "\u2B55", "Zona", "Z"], ["erase", "\u{1F9FD}", "Borrar", "E"], ["ping", "\u{1F4CD}", "Se\xF1al", "G"], ["attack", "\u2694\uFE0F", "Atacar", "A"], ["fog", "\u{1F32B}\uFE0F", "Niebla", "F", 1], ["calib", "\u{1F4D0}", "Cuadr\xEDcula", "C", 1]];
 function buildTools() {
   const nav = $("#tools");
   nav.textContent = "";
@@ -6547,12 +6554,323 @@ function buildTools() {
     nav.append(E("button", { "data-tool": id, title: nm + " (" + key + ")", class: S.tool === id ? "on" : "", onclick: () => setTool(id) }, E("span", { text: ic }), E("i", { class: "tn", text: nm })));
   }
 }
+const ATK = { cut: { n: "Corte", ic: "\u2694\uFE0F", melee: 1, col: "#eef3ff" }, mcut: { n: "Corte m\xE1gico", ic: "\u2728", melee: 1, col: "#b98aff" }, shot: { n: "Disparo", ic: "\u{1F3F9}", melee: 0, col: "#e8d9b0" }, mshot: { n: "Disparo m\xE1gico", ic: "\u{1F52E}", melee: 0, col: "#5fd0ff" } };
+const DIRN = ["E", "SE", "S", "SO", "O", "NO", "N", "NE"];
+S.atk = { type: "cut", from: null };
+S.atks = [];
+const atkMine = (it) => !!it && (isDM() || it.col === "pcs" && it.d.own === S.me.id);
+function atkAuto() {
+  const A = S.atk;
+  if (A.from && item(A.from)) return;
+  A.from = null;
+  const sl = item(S.sel);
+  if (sl && sl.col !== "fx" && atkMine(sl)) {
+    A.from = sl.k;
+    return;
+  }
+  if (!isDM()) {
+    const mine = L.toks.filter((i) => i.col === "pcs" && i.d.own === S.me.id);
+    if (mine.length === 1) A.from = mine[0].k;
+  }
+}
+function atkClick(w) {
+  const A = S.atk, hit = hitTok(w.x, w.y), f = A.from && item(A.from);
+  if (!f) {
+    if (!hit) {
+      toast("Haz clic en la ficha que ataca", 1800);
+      return;
+    }
+    if (!atkMine(hit)) {
+      toast(isDM() ? "Elige la ficha que ataca" : "Primero elige tu ficha (la que ataca)", 2200);
+      return;
+    }
+    A.from = hit.k;
+    renderOpts();
+    dirty = true;
+    toast("Atacante: " + str(hit.d.nm, 20) + ". Ahora haz clic en el objetivo", 2600);
+    return;
+  }
+  if (!hit || hit.k === A.from) {
+    A.from = null;
+    renderOpts();
+    dirty = true;
+    return;
+  }
+  doAttack(f, hit);
+}
+function doAttack(f, t) {
+  const A = S.atk, gs = gsz(), dx = num(t.d.x, 0) - num(f.d.x, 0), dy = num(t.d.y, 0) - num(f.d.y, 0);
+  const p = { k: A.type, fx: Math.round(num(f.d.x, 0)), fy: Math.round(num(f.d.y, 0)), tx: Math.round(num(t.d.x, 0)), ty: Math.round(num(t.d.y, 0)), fk: f.k, tk: t.k, c: S.me.color, n: str(f.d.nm, 24), tn: str(t.d.nm, 24), gs: Math.round(gs), tr: Math.round(Math.max(num(t.d.w, gs), num(t.d.h, gs)) / 2) };
+  const ang = Math.atan2(dy, dx), di = (Math.round(ang / (Math.PI / 4)) % 8 + 8) % 8, edge = (Math.hypot(dx, dy) - (num(f.d.w, gs) + num(t.d.w, gs)) / 2) / gs, cells = Math.max(0, Math.round(Math.hypot(dx, dy) / gs * 10) / 10);
+  if (ATK[A.type].melee && edge > 0.9) toast("\u26A0 " + str(t.d.nm, 18) + " est\xE1 a " + cells + " casillas: el corte es cuerpo a cuerpo", 3200);
+  else toast(ATK[A.type].ic + " " + str(f.d.nm, 16) + " \u2192 " + str(t.d.nm, 16) + "  (" + DIRN[di] + ", " + cells + (cells === 1 ? " casilla)" : " casillas)"), 2200);
+  if (room) room.emit("atk", p).catch(() => addAtk(p));
+  else addAtk(p);
+}
+function atkVisible(a) {
+  if (dmView()) return true;
+  const ft = item(a.fk), tt = item(a.tk);
+  if (ft && ft.d.hid || tt && tt.d.hid) return false;
+  return seenAt(a.tx, a.ty) || seenAt(a.fx, a.fy);
+}
+function addAtk(m) {
+  if (!m || !ATK[m.k]) return;
+  for (const q of ["fx", "fy", "tx", "ty"]) if (typeof m[q] !== "number" || !isFinite(m[q])) return;
+  const gs = clamp(num(m.gs, 70), 8, 400), dist = Math.hypot(m.tx - m.fx, m.ty - m.fy), melee = ATK[m.k].melee;
+  const fl = melee ? 0 : clamp(dist / (gs * 18) * 1e3, 230, 720), dur = melee ? m.k === "cut" ? 430 : 560 : fl + 380;
+  const a = { k: m.k, fx: m.fx, fy: m.fy, tx: m.tx, ty: m.ty, fk: str(m.fk, 60), tk: str(m.tk, 60), gs, tr: clamp(num(m.tr, gs / 2), 4, gs * 8), c: okCss(m.c, "#ffffff"), fl, dur, t0: performance.now(), n: str(m.n, 24), tn: str(m.tn, 24) };
+  if (!atkVisible(a)) return;
+  S.atks.push(a);
+  if (S.atks.length > 24) S.atks.shift();
+  dirty = true;
+  atkSfx(a);
+}
+function atkSfx(a) {
+  try {
+    if (!SND.on || !SND.ctx || !SND.master) return;
+    const cm = viewCenter(), d = Math.hypot(a.tx - cm.x, a.ty - cm.y) / a.gs, g = Math.pow(Math.max(0, 1 - d / 18), 1.5);
+    if (g < 0.03) return;
+    const ctx = SND.ctx, sr = 22050, len = Math.floor(sr * ((a.fl + 420) / 1e3)), buf = ctx.createBuffer(1, len, sr), o = buf.getChannelData(0);
+    const nz = () => Math.random() * 2 - 1, mel = ATK[a.k].melee, mag = a.k === "mcut" || a.k === "mshot";
+    const whoosh = (st, L2, amp) => {
+      let lp = 0;
+      for (let j = 0; j < L2; j++) {
+        const t = j / L2, env = Math.sin(Math.PI * t);
+        lp += (nz() - lp) * (0.12 + 0.5 * t);
+        if (st + j < len) o[st + j] += amp * env * (lp - 0);
+      }
+    };
+    const tone = (st, f0, f1, L2, amp, dec) => {
+      let ph = 0;
+      for (let j = 0; j < L2; j++) {
+        const t = j / L2, f = f0 + (f1 - f0) * t;
+        ph += 2 * Math.PI * f / sr;
+        if (st + j < len) o[st + j] += amp * Math.sin(ph) * Math.exp(-j / (sr * dec));
+      }
+    };
+    const thump = (st, amp) => {
+      for (let j = 0; j < sr * 0.14; j++) if (st + j < len) o[st + j] += amp * (Math.sin(2 * Math.PI * (95 - 60 * j / sr) * j / sr) * 0.9 + nz() * 0.35) * Math.exp(-j / (sr * 0.04));
+    };
+    if (mel) {
+      whoosh(0, Math.floor(sr * 0.2), 0.9);
+      const h = Math.floor(sr * (a.k === "cut" ? 0.17 : 0.2));
+      if (mag) {
+        for (const f of [1400, 2100, 2800]) tone(h, f, f * 1.05, Math.floor(sr * 0.45), 0.16, 0.18);
+      } else {
+        tone(h, 2100, 1900, Math.floor(sr * 0.25), 0.28, 0.07);
+        tone(h, 3100, 3e3, Math.floor(sr * 0.2), 0.12, 0.05);
+        thump(h, 0.3);
+      }
+    } else {
+      const F = Math.floor(sr * a.fl / 1e3);
+      if (mag) {
+        tone(0, 350, 1300, F, 0.28, 0.5);
+        whoosh(0, F, 0.25);
+        tone(F, 900, 300, Math.floor(sr * 0.3), 0.3, 0.1);
+        thump(F, 0.4);
+        for (let k = 0; k < 5; k++) tone(F + Math.floor(Math.random() * sr * 0.1), 1500 + Math.random() * 2e3, 1500, Math.floor(sr * 0.2), 0.1, 0.07);
+      } else {
+        tone(0, 320, 140, Math.floor(sr * 0.16), 0.3, 0.05);
+        whoosh(Math.floor(sr * 0.03), F, 0.45);
+        thump(F, 0.5);
+      }
+    }
+    let mx = 0;
+    for (let i = 0; i < len; i++) mx = Math.max(mx, Math.abs(o[i]));
+    if (mx > 1) for (let i = 0; i < len; i++) o[i] /= mx;
+    const src = ctx.createBufferSource(), gn = ctx.createGain();
+    src.buffer = buf;
+    gn.gain.value = g * 0.85;
+    src.connect(gn);
+    gn.connect(SND.master);
+    src.start();
+  } catch (e) {
+  }
+}
+const easeO = (t) => 1 - Math.pow(1 - t, 3);
+function atkAng(a) {
+  return Math.round(Math.atan2(a.ty - a.fy, a.tx - a.fx) / (Math.PI / 4)) * (Math.PI / 4);
+}
+function drawAtks(c, z, now) {
+  S.atks = S.atks.filter((a) => now - a.t0 < a.dur);
+  const lite = typeof LITE !== "undefined" && LITE;
+  for (const a of S.atks) {
+    const age = now - a.t0, gs = a.gs, k = ATK[a.k], col = k.col, tt = item(a.tk), T = tt ? { x: num(tt.d.x, a.tx), y: num(tt.d.y, a.ty) } : { x: a.tx, y: a.ty };
+    c.save();
+    c.lineCap = "round";
+    c.lineJoin = "round";
+    const hit = (t0, kind) => {
+      const h = (age - t0) / 340;
+      if (h < 0 || h > 1) return;
+      c.fillStyle = rgba("#ff4a3a", 0.38 * (1 - h));
+      c.beginPath();
+      c.arc(T.x, T.y, a.tr * (0.9 + 0.2 * h), 0, 7);
+      c.fill();
+      c.strokeStyle = rgba(kind, (1 - h) * 0.95);
+      c.lineWidth = (3 + 3 * (1 - h)) / z;
+      c.beginPath();
+      c.arc(T.x, T.y, a.tr * (0.35 + 0.85 * easeO(h)), 0, 7);
+      c.stroke();
+      const n = lite ? 4 : 7;
+      for (let i = 0; i < n; i++) {
+        const an = i * (Math.PI * 2 / n) + a.t0 % 7, r0 = a.tr * (0.4 + 0.5 * h), r1 = r0 + a.tr * 0.45 * (1 - h * 0.4);
+        c.strokeStyle = rgba(kind, (1 - h) * 0.9);
+        c.lineWidth = 2 / z;
+        c.beginPath();
+        c.moveTo(T.x + Math.cos(an) * r0, T.y + Math.sin(an) * r0);
+        c.lineTo(T.x + Math.cos(an) * r1, T.y + Math.sin(an) * r1);
+        c.stroke();
+      }
+    };
+    if (k.melee) {
+      const sn = atkAng(a), D = gs * 1.18, ox = T.x - Math.cos(sn) * gs * 0.72, oy = T.y - Math.sin(sn) * gs * 0.72, dur = a.k === "cut" ? 300 : 380, p = clamp(age / dur, 0, 1), sw = a.k === "cut" ? 2.1 : 2.4;
+      const th = -sw / 2 + sw * easeO(p), tl = Math.max(-sw / 2, th - 1.5), N = lite ? 10 : 18;
+      for (let pass = 0; pass < (lite ? 1 : 2); pass++) {
+        for (let i = 0; i < N; i++) {
+          const u0 = i / N, u1 = (i + 1) / N, a0 = tl + (th - tl) * u0, a1 = tl + (th - tl) * u1, f = u1, fade = age > dur ? Math.max(0, 1 - (age - dur) / (a.dur - dur)) : 1;
+          c.strokeStyle = pass === 0 && !lite ? rgba(a.k === "cut" ? "#9fc4ff" : "#8a4bff", 0.4 * f * fade) : rgba(a.k === "cut" ? "#ffffff" : "#efe0ff", 1 * f * fade);
+          c.lineWidth = (pass === 0 && !lite ? gs * 0.28 : gs * 0.12) * (0.18 + 0.82 * f);
+          c.beginPath();
+          c.arc(ox, oy, D, sn + a0, sn + a1);
+          c.stroke();
+        }
+      }
+      if (a.k === "mcut") {
+        const n = lite ? 5 : 10;
+        for (let i = 0; i < n; i++) {
+          const u = i * 0.61803 % 1, an = sn + (-sw / 2 + sw * u), r = D * (0.85 + 0.3 * (i * 7 % 5) / 5), pp = clamp((age - dur * 0.35) / 300, 0, 1);
+          if (pp <= 0 || pp >= 1) continue;
+          const x = ox + Math.cos(an) * r + Math.cos(sn) * pp * gs * 0.25, y = oy + Math.sin(an) * r + Math.sin(sn) * pp * gs * 0.25, sz = gs * 0.07 * (1 - pp);
+          c.fillStyle = rgba("#e6d2ff", 1 - pp);
+          c.beginPath();
+          c.moveTo(x, y - sz * 2);
+          c.lineTo(x + sz, y);
+          c.lineTo(x, y + sz * 2);
+          c.lineTo(x - sz, y);
+          c.closePath();
+          c.fill();
+        }
+      }
+      hit(dur * 0.42, a.k === "cut" ? "#ffffff" : "#c9a2ff");
+    } else {
+      const e = clamp(age / a.fl, 0, 1), P = { x: a.fx + (T.x - a.fx) * e, y: a.fy + (T.y - a.fy) * e }, an = Math.atan2(T.y - a.fy, T.x - a.fx), mag = a.k === "mshot";
+      if (age < a.fl) {
+        if (!mag) {
+          const L2 = gs * 0.55, hx2 = P.x, hy = P.y, tx = hx2 - Math.cos(an) * L2, ty = hy - Math.sin(an) * L2;
+          c.strokeStyle = rgba("#ffffff", 0.18);
+          c.lineWidth = gs * 0.03;
+          c.beginPath();
+          c.moveTo(hx2 - Math.cos(an) * L2 * 2.2, hy - Math.sin(an) * L2 * 2.2);
+          c.lineTo(tx, ty);
+          c.stroke();
+          c.strokeStyle = "#e0cf9f";
+          c.lineWidth = gs * 0.07;
+          c.beginPath();
+          c.moveTo(tx, ty);
+          c.lineTo(hx2, hy);
+          c.stroke();
+          c.fillStyle = "#f2f2f2";
+          c.beginPath();
+          c.moveTo(hx2 + Math.cos(an) * gs * 0.16, hy + Math.sin(an) * gs * 0.16);
+          c.lineTo(hx2 + Math.cos(an + 2.5) * gs * 0.14, hy + Math.sin(an + 2.5) * gs * 0.14);
+          c.lineTo(hx2 + Math.cos(an - 2.5) * gs * 0.14, hy + Math.sin(an - 2.5) * gs * 0.14);
+          c.closePath();
+          c.fill();
+          c.strokeStyle = "#c46a3a";
+          c.lineWidth = gs * 0.035;
+          for (const sg of [1, -1]) {
+            c.beginPath();
+            c.moveTo(tx, ty);
+            c.lineTo(tx - Math.cos(an + sg * 0.5) * gs * 0.12, ty - Math.sin(an + sg * 0.5) * gs * 0.12);
+            c.stroke();
+          }
+        } else {
+          const n = lite ? 6 : 12;
+          for (let i = n; i >= 0; i--) {
+            const u = i / n, ee = Math.max(0, e - u * 0.22), x = a.fx + (T.x - a.fx) * ee, y = a.fy + (T.y - a.fy) * ee, r2 = gs * 0.17 * (1 - u * 0.8);
+            c.fillStyle = rgba("#5fd0ff", (1 - u) * 0.5);
+            c.beginPath();
+            c.arc(x, y, r2 * 1.6, 0, 7);
+            c.fill();
+          }
+          const r = gs * 0.19 * (1 + 0.12 * Math.sin(age / 40)), gr = c.createRadialGradient(P.x, P.y, 0, P.x, P.y, r * 1.9);
+          gr.addColorStop(0, "rgba(255,255,255,1)");
+          gr.addColorStop(0.35, "rgba(120,225,255,.95)");
+          gr.addColorStop(1, "rgba(80,120,255,0)");
+          c.fillStyle = gr;
+          c.beginPath();
+          c.arc(P.x, P.y, r * 1.9, 0, 7);
+          c.fill();
+          if (age < 160) {
+            const h = age / 160;
+            c.strokeStyle = rgba("#9fe6ff", 1 - h);
+            c.lineWidth = 3 / z;
+            c.beginPath();
+            c.arc(a.fx, a.fy, gs * (0.2 + 0.4 * h), 0, 7);
+            c.stroke();
+          }
+        }
+      }
+      hit(a.fl, mag ? "#7fe0ff" : "#ffd9a0");
+    }
+    c.restore();
+  }
+}
+function drawAtkUI(c, z, now) {
+  if (S.tool !== "attack") return;
+  const A = S.atk, f = A.from && item(A.from);
+  if (A.from && !f) {
+    A.from = null;
+    renderOpts();
+  }
+  c.save();
+  if (f) {
+    const r = Math.max(num(f.d.w, gsz()), num(f.d.h, gsz())) / 2 + 6 / z, pu = 0.6 + 0.4 * Math.sin(now / 180);
+    c.strokeStyle = rgba("#ffd24a", pu);
+    c.lineWidth = 3 / z;
+    c.beginPath();
+    c.arc(num(f.d.x, 0), num(f.d.y, 0), r, 0, 7);
+    c.stroke();
+    if (cursorPos) {
+      const hv = hitTok(cursorPos.x, cursorPos.y), tgt = hv && hv.k !== f.k ? hv : null, tx = tgt ? num(tgt.d.x, 0) : cursorPos.x, ty = tgt ? num(tgt.d.y, 0) : cursorPos.y;
+      c.strokeStyle = rgba(tgt ? "#ff6a5a" : "#ffd24a", 0.8);
+      c.lineWidth = 2 / z;
+      c.setLineDash([8 / z, 6 / z]);
+      c.beginPath();
+      c.moveTo(num(f.d.x, 0), num(f.d.y, 0));
+      c.lineTo(tx, ty);
+      c.stroke();
+      c.setLineDash([]);
+      if (tgt) {
+        const gs = gsz(), dx = tx - num(f.d.x, 0), dy = ty - num(f.d.y, 0), di = (Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) % 8 + 8) % 8, cells = Math.round(Math.hypot(dx, dy) / gs * 10) / 10;
+        c.strokeStyle = rgba("#ff6a5a", 0.95);
+        c.lineWidth = 3 / z;
+        c.beginPath();
+        c.arc(tx, ty, Math.max(num(tgt.d.w, gs), num(tgt.d.h, gs)) / 2 + 6 / z, 0, 7);
+        c.stroke();
+        label(c, ATK[A.type].ic + " " + DIRN[di] + " \xB7 " + cells + " cas.", tx, ty - Math.max(num(tgt.d.w, gs), num(tgt.d.h, gs)) / 2 - 16 / z, z);
+      }
+    }
+  } else if (cursorPos) {
+    const hv = hitTok(cursorPos.x, cursorPos.y);
+    if (hv && atkMine(hv)) {
+      c.strokeStyle = rgba("#ffd24a", 0.7);
+      c.lineWidth = 2 / z;
+      c.beginPath();
+      c.arc(num(hv.d.x, 0), num(hv.d.y, 0), Math.max(num(hv.d.w, gsz()), num(hv.d.h, gsz())) / 2 + 5 / z, 0, 7);
+      c.stroke();
+    }
+  }
+  c.restore();
+}
 function setTool(t) {
   closeCtx();
   S.wd = null;
   S.tool = t;
   act = null;
   S.stamp = null;
+  if (t === "attack") atkAuto();
+  else S.atk.from = null;
   buildTools();
   renderOpts();
   dirty = true;
@@ -6617,7 +6935,16 @@ function renderOpts() {
       uiDirty = true;
     } }), "Ver como jugador")
   );
-  else if (t === "ruler") bar.append("Arrastra para medir distancias. Los dem\xE1s ven tu regla.");
+  else if (t === "attack") {
+    const A = S.atk, f = A.from && item(A.from);
+    bar.append(
+      ...Object.entries(ATK).map(([id, v]) => E("button", { class: A.type === id ? "on" : "", title: v.n + (v.melee ? " (cuerpo a cuerpo)" : " (a distancia)"), text: v.ic + " " + v.n, onclick: () => {
+        A.type = id;
+        renderOpts();
+      } })),
+      E("span", { style: "color:var(--mu)", text: f ? "Atacante: " + str(f.d.nm, 20) + " \u2192 clic en el objetivo" : "1) clic en la ficha que ataca" })
+    );
+  } else if (t === "ruler") bar.append("Arrastra para medir distancias. Los dem\xE1s ven tu regla.");
   else if (t === "pen") bar.append("Color", colIn(() => S.pen.col, (v) => S.pen.col = v), "Grosor", E("select", { onchange: (ev) => S.pen.w = +ev.target.value }, [2, 4, 8, 14].map((n) => E("option", { value: n, selected: S.pen.w === n, text: n + " px" }))), E("button", { text: isDM() ? "Borrar todos los dibujos" : "Borrar mis dibujos", onclick: clearDrawings }));
   else if (t === "zone") bar.append(...[["circle", "C\xEDrculo"], ["cone", "Cono"], ["line", "L\xEDnea"], ["rect", "Cuadro"]].map(([id, n]) => E("button", { class: S.zone.shape === id ? "on" : "", text: n, onclick: () => {
     S.zone.shape = id;
@@ -7936,6 +8263,7 @@ async function start(hot2) {
       r.onConnection(() => setNet());
       r.on("ping", (m) => addPing(m.data));
       r.on("roll", (m) => addRoll(m.data));
+      r.on("atk", (m) => addAtk(m.data));
       sendPresence(null, null);
     }).catch(() => {
     });
