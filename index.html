@@ -3407,6 +3407,7 @@ label.chk input{width:auto}
         <h3>Sonido</h3>
         <label class="chk"><input id="sndOn" type="checkbox"> Activar el sonido de los efectos</label>
         <label>Volumen general <input id="sndVol" type="range" min="0" max="1" step="0.05"></label>
+        <label>Volumen de la música (MP3) <input id="musVol" type="range" min="0.2" max="2.5" step="0.05"></label>
         <p class="hint">Se oye más fuerte cuanto más cerca está tu cámara. Actívalo con un clic.</p>
         <h3>Dados</h3>
         <div id="dice" class="btns"></div>
@@ -4342,6 +4343,12 @@ function fogTarget() {
   const v = viewCenter(), m = mapAt(v.x, v.y);
   return m ? m.id : null;
 }
+let musUser = 1;
+try {
+  const j = JSON.parse(localStorage.getItem("vtt_musvol") || "null");
+  if (typeof j === "number" && isFinite(j)) musUser = Math.min(2.5, Math.max(0.2, j));
+} catch (e) {
+}
 const SND = { on: false, vol: 0.85, ctx: null, master: null, voices: /* @__PURE__ */ new Map(), bufs: {}, timer: null };
 try {
   const j = JSON.parse(localStorage.getItem("vtt_snd") || "{}");
@@ -4563,6 +4570,7 @@ function sndSync() {
   $("#bSnd").classList.toggle("on", SND.on);
   $("#sndOn").checked = SND.on;
   setV($("#sndVol"), SND.vol);
+  setV($("#musVol"), musUser);
 }
 function sndSet(on) {
   if (on) {
@@ -4599,7 +4607,7 @@ function sndSet(on) {
   }
 }
 const MUS = { ch: [], n: 0, urls: /* @__PURE__ */ new Map(), seen: /* @__PURE__ */ new Set(), hint: /* @__PURE__ */ new Set(), ready: false, sig: "", on: null, rows: "", errT: 0, pv: null };
-const MUS_MAX = 4, MUS_BOOST = 3.2;
+const MUS_MAX = 4, MUS_TARGET = 0.25, MUS_AGMAX = 30;
 const SILENT = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAABErAAABAAgAZGF0YQAAAAA=";
 const musDoc = () => S.world.get("snd") || { n: 0, items: [] };
 const musItems = () => {
@@ -4610,13 +4618,13 @@ function musChans() {
   if (MUS.ch.length || !SND.ctx) return MUS.ch;
   try {
     const bus = SND.ctx.createGain();
-    bus.gain.value = MUS_BOOST;
+    bus.gain.value = musUser;
     const cp = SND.ctx.createDynamicsCompressor();
-    cp.threshold.value = -8;
-    cp.knee.value = 6;
-    cp.ratio.value = 14;
-    cp.attack.value = 4e-3;
-    cp.release.value = 0.18;
+    cp.threshold.value = -5;
+    cp.knee.value = 4;
+    cp.ratio.value = 16;
+    cp.attack.value = 3e-3;
+    cp.release.value = 0.15;
     bus.connect(cp);
     cp.connect(SND.master);
     MUS.bus = bus;
@@ -4626,18 +4634,25 @@ function musChans() {
   for (let i = 0; i <= MUS_MAX; i++) {
     const el = new Audio();
     el.preload = "auto";
-    let g;
+    let g, ag, an;
     try {
       const nd = SND.ctx.createMediaElementSource(el);
+      ag = SND.ctx.createGain();
+      ag.gain.value = 3;
       g = SND.ctx.createGain();
       g.gain.value = 0;
-      nd.connect(g);
+      an = SND.ctx.createAnalyser();
+      an.fftSize = 1024;
+      an.smoothingTimeConstant = 0;
+      nd.connect(an);
+      nd.connect(ag);
+      ag.connect(g);
       g.connect(MUS.bus || SND.master);
     } catch (e) {
       console.warn("mus", e);
       return MUS.ch;
     }
-    const c = { el, g, id: null, it: null, tk: 0, pv: i === MUS_MAX };
+    const c = { el, g, ag, an, buf: new Float32Array(1024), pw: -1, id: null, it: null, tk: 0, pv: i === MUS_MAX };
     el.addEventListener("ended", () => musEnded(c));
     el.addEventListener("error", () => {
       if (c.id) musErr(c);
@@ -4646,6 +4661,26 @@ function musChans() {
   }
   return MUS.ch;
 }
+setInterval(() => {
+  if (!SND.on || !SND.ctx || !MUS.ch.length) return;
+  const t = SND.ctx.currentTime;
+  for (const c of MUS.ch) {
+    if (!c.id || c.el.paused || !c.an) continue;
+    c.an.getFloatTimeDomainData(c.buf);
+    let ss = 0, pk = 0;
+    for (let i = 0; i < c.buf.length; i++) {
+      const v = c.buf[i];
+      ss += v * v;
+      const a = v < 0 ? -v : v;
+      if (a > pk) pk = a;
+    }
+    const pw = ss / c.buf.length;
+    if (pw < 1e-6) continue;
+    c.pw = c.pw < 0 ? pw : pw > c.pw ? c.pw * 0.6 + pw * 0.4 : c.pw * 0.92 + pw * 0.08;
+    const want = clamp(MUS_TARGET / Math.sqrt(c.pw), 0.25, MUS_AGMAX), cur = c.ag.gain.value;
+    c.ag.gain.setTargetAtTime(want, t, want < cur ? 0.15 : 1.2);
+  }
+}, 200);
 function musUnlock() {
   for (const c of musChans()) {
     if (c.id) continue;
@@ -4681,6 +4716,12 @@ function musUrl(aid) {
 function musPlay(c, it) {
   c.id = it.id;
   c.it = it;
+  c.pw = -1;
+  try {
+    c.ag.gain.cancelScheduledValues(0);
+    c.ag.gain.value = 3;
+  } catch (e) {
+  }
   const tk = c.tk = ++MUS.n;
   c.el.loop = !!it.loop;
   musUrl(it.aid).then((u) => {
@@ -8681,6 +8722,14 @@ $("#bLite").onclick = () => {
   location.reload();
 };
 $("#sndOn").onchange = (e) => sndSet(e.target.checked);
+$("#musVol").oninput = (e) => {
+  musUser = clamp(+e.target.value, 0.2, 2.5);
+  if (MUS.bus) MUS.bus.gain.value = musUser;
+  try {
+    localStorage.setItem("vtt_musvol", JSON.stringify(musUser));
+  } catch (er) {
+  }
+};
 $("#sndVol").oninput = (e) => {
   SND.vol = clamp(+e.target.value, 0, 1);
   if (SND.master) SND.master.gain.value = SND.vol;
