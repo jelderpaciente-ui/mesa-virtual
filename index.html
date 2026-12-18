@@ -9,7 +9,11 @@
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--tx);font:14px/1.35 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;display:flex;flex-direction:column;overflow:hidden}
-header{display:flex;gap:8px;align-items:center;padding:6px 10px;background:var(--pn);border-bottom:1px solid var(--bd);flex-wrap:wrap}
+header{display:flex;gap:6px;align-items:center;padding:5px 10px;background:var(--pn);border-bottom:1px solid var(--bd);flex-wrap:nowrap;min-height:42px}
+header h1{white-space:nowrap}
+.ib{width:32px;height:30px;padding:0;font-size:15px;line-height:1}
+#net{cursor:pointer}
+#scNav{flex-wrap:nowrap}
 h1{font:600 17px Georgia,serif;margin:0;color:var(--ac);letter-spacing:.02em}
 .sp{flex:1}
 .chip{font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--bd);background:var(--pn2);color:var(--mu);white-space:nowrap}
@@ -27,6 +31,16 @@ input[type=range]{width:100%;accent-color:var(--ac)}
 #tools{display:flex;flex-direction:column;gap:4px;padding:6px;background:var(--pn);border-right:1px solid var(--bd);overflow:auto}
 #tools button{width:54px;padding:5px 2px;font-size:11px;line-height:1.1}
 #tools button span{display:block;font-size:18px}
+#tools .tn{font-style:normal}
+#opts label{display:flex;align-items:center;gap:6px;margin:0;color:var(--mu)}
+#opts select{width:auto;padding:2px 4px}
+#opts .bar{gap:4px 12px;padding:3px 9px}
+.prow{display:flex;align-items:center;gap:6px;padding:4px 2px}
+.prow .dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.prow .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag{font-size:10px;padding:1px 6px;border-radius:99px;background:var(--ac);color:#1a1209;font-weight:700}
+button.sm{padding:2px 7px;font-size:11px}
+@media (max-width:1100px){.lbl{display:none}}
 #stage{flex:1;position:relative;min-width:0;background:#0d0a07;touch-action:none}
 #cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
 #opts{position:absolute;top:8px;left:8px;right:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;pointer-events:none}
@@ -81,13 +95,16 @@ label.chk input{width:auto}
  .mob{display:inline-block}
  #side{position:absolute;right:0;left:0;bottom:0;width:auto;height:48%;z-index:5;transform:translateY(102%);transition:transform .2s;border-top:1px solid var(--ac)}
  #side.open{transform:none}
- #tools button{width:46px}
+ #tools button{width:40px;padding:6px 0}
+ #tools .tn{display:none}
+ #tools button span{font-size:20px}
  #opts{top:auto;bottom:8px}
  header{padding:4px 8px;gap:4px}
  header h1{display:none}
- header button,header .chip{font-size:12px;padding:3px 7px}
+ header button:not(.ib),header .chip{font-size:12px;padding:3px 7px}
  #sceneName,#who{display:none}
- #scSel{width:120px!important}
+ #scSel{width:110px!important}
+ .ib{width:30px}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -2269,6 +2286,18 @@ label.chk input{width:auto}
 (function() {
   "use strict";
   window.__P2P = 1;
+  let dmSet = /* @__PURE__ */ new Set(), banned = /* @__PURE__ */ new Map(), isDmRole = false, kickedFlag = false, dmPeers = /* @__PURE__ */ new Set(), roomCode = "";
+  const dmKey = (c) => "vtt_dms_" + c;
+  function loadDMs(c) {
+    try {
+      dmSet = new Set(JSON.parse(LS.get(dmKey(c)) || "[]"));
+    } catch (e) {
+      dmSet = /* @__PURE__ */ new Set();
+    }
+  }
+  function saveDMs(c) {
+    LS.set(dmKey(c), JSON.stringify([...dmSet]));
+  }
   const LS = { get: (k) => {
     try {
       return localStorage.getItem(k);
@@ -2422,9 +2451,13 @@ label.chk input{width:auto}
     }
   }
   function afterHostChange(col, id, op, data, except) {
-    if (col === "lib" || isOwnPath(col)) return;
+    if (isOwnPath(col)) return;
     const type = op === "delete" ? "removed" : "chg";
     const m = { t: "chg", col, id, op, data: op === "delete" ? null : store[col][id] };
+    if (col === "lib") {
+      for (const [pk, c] of conns) if (c.dm && pk !== except) send(c.conn, m);
+      return;
+    }
     if (col === "fogs") bcast(m, id, except);
     else bcast(m, null, except);
   }
@@ -2572,7 +2605,7 @@ label.chk input{width:auto}
     });
   }
   function peersList() {
-    return [...peersMap].map(([peer2, v]) => ({ peer: peer2, isMe: peer2 === myPeerKey, presence: v.presence }));
+    return [...peersMap].map(([peer2, v]) => ({ peer: peer2, isMe: peer2 === myPeerKey, presence: v.presence, dm: peer2 === myPeerKey ? role === "host" || isDmRole : role === "host" ? !!(conns.get(peer2) && conns.get(peer2).dm) : dmPeers.has(peer2) }));
   }
   function firePeers() {
     const p = peersList();
@@ -2633,7 +2666,7 @@ label.chk input{width:auto}
   const user = { async id() {
     return myId;
   }, async canEdit() {
-    return role === "host";
+    return role === "host" || isDmRole;
   } };
   function hostStart(code) {
     return new Promise((res, rej) => {
@@ -2644,6 +2677,8 @@ label.chk input{width:auto}
       peer.on("open", () => {
         myPeerKey = code;
         role = "host";
+        roomCode = code;
+        loadDMs(code);
         peer.removeAllListeners("error");
         peer.on("error", (e) => console.warn("peer", e));
         peer.on("disconnected", () => {
@@ -2661,13 +2696,23 @@ label.chk input{width:auto}
       });
     });
   }
-  function snapshotFor() {
+  function snapshotFor(dm) {
     const d = {};
     for (const c of READ_ALL) d[c] = store[c] || {};
+    if (dm) d.lib = store.lib || {};
     return d;
   }
+  function dmList() {
+    const l = [myPeerKey];
+    for (const [pk, c] of conns) if (c.dm) l.push(pk);
+    return l;
+  }
+  function sendDms() {
+    bcast({ t: "dms", list: dmList() });
+    firePeers();
+  }
   function onClient(conn) {
-    const info = { conn, uid: null, fogs: /* @__PURE__ */ new Set() };
+    const info = { conn, uid: null, fogs: /* @__PURE__ */ new Set(), dm: false };
     conn.on("open", () => {
       conns.set(conn.peer, info);
     });
@@ -2692,10 +2737,23 @@ label.chk input{width:auto}
     const conn = info.conn;
     if (m.t === "hello") {
       info.uid = String(m.uid || "");
+      if (banned.has(info.uid)) {
+        send(conn, { t: "kicked" });
+        setTimeout(() => {
+          try {
+            conn.close();
+          } catch (e) {
+          }
+        }, 400);
+        return;
+      }
+      info.dm = dmSet.has(info.uid);
+      conns.set(conn.peer, info);
       peersMap.set(conn.peer, { presence: {} });
-      send(conn, { t: "init", data: snapshotFor(), you: conn.peer, peers: [...peersMap].map(([peer2, v]) => ({ peer: peer2, presence: v.presence })) });
+      send(conn, { t: "init", data: snapshotFor(info.dm), dm: info.dm, dms: dmList(), you: conn.peer, peers: [...peersMap].map(([peer2, v]) => ({ peer: peer2, presence: v.presence })) });
       firePeers();
       bcast({ t: "pres", peer: conn.peer, p: {} });
+      sendDms();
       return;
     }
     if (m.t === "pres") {
@@ -2728,7 +2786,7 @@ label.chk input{width:auto}
     if (m.t === "w") {
       const [col, id] = colOf(m.path);
       let err = null;
-      if (!rules.ok(col) || isOwnPath(col)) err = "invalid_argument";
+      if (isOwnPath(col) || !(info.dm || rules.ok(col))) err = "invalid_argument";
       else {
         try {
           applyLocal(col, id, m.op, m.data);
@@ -2741,7 +2799,42 @@ label.chk input{width:auto}
       return;
     }
   }
+  window.__mesa = {
+    isHost: () => role === "host",
+    kick(peerKey) {
+      const info = conns.get(peerKey);
+      if (role !== "host" || !info) return;
+      const nm = peersMap.get(peerKey) && peersMap.get(peerKey).presence && peersMap.get(peerKey).presence.n || "?";
+      if (info.uid) banned.set(info.uid, nm);
+      send(info.conn, { t: "kicked" });
+      setTimeout(() => {
+        try {
+          info.conn.close();
+        } catch (e) {
+        }
+      }, 300);
+      conns.delete(peerKey);
+      peersMap.delete(peerKey);
+      bcast({ t: "leave", peer: peerKey });
+      sendDms();
+    },
+    setDM(peerKey, on) {
+      const info = conns.get(peerKey);
+      if (role !== "host" || !info || !info.uid) return;
+      if (on) dmSet.add(info.uid);
+      else dmSet.delete(info.uid);
+      saveDMs(roomCode);
+      info.dm = !!on;
+      send(info.conn, { t: "role", dm: !!on });
+      sendDms();
+    },
+    banned: () => [...banned],
+    unban(uid) {
+      banned.delete(uid);
+    }
+  };
   function clientStart(code) {
+    roomCode = code;
     return new Promise((res, rej) => {
       let done = false, timer = 0;
       peer = new Peer(void 0, PEER_OPTS);
@@ -2784,7 +2877,7 @@ label.chk input{width:auto}
             }
           });
           const lost = () => {
-            if (hostConn !== c) return;
+            if (hostConn !== c || kickedFlag) return;
             setConn(false);
             gotInit = false;
             if (done) {
@@ -2813,7 +2906,9 @@ label.chk input{width:auto}
   function clientMsg(m, ready2) {
     if (m.t === "init") {
       myPeerKey = m.you || myPeerKey;
-      for (const col of READ_ALL) {
+      isDmRole = !!m.dm;
+      dmPeers = new Set(m.dms || []);
+      for (const col of m.dm ? READ_ALL.concat(["lib"]) : READ_ALL) {
         const incoming = m.data[col] || {}, cur = store[col] = store[col] || {};
         for (const id of Object.keys(cur)) if (!(id in incoming)) {
           delete cur[id];
@@ -2873,6 +2968,36 @@ label.chk input{width:auto}
     if (m.t === "leave") {
       peersMap.delete(m.peer);
       firePeers();
+      return;
+    }
+    if (m.t === "dms") {
+      dmPeers = new Set(m.list || []);
+      firePeers();
+      return;
+    }
+    if (m.t === "role") {
+      if (!!m.dm !== isDmRole) {
+        const b = document.createElement("div");
+        b.style.cssText = "position:fixed;inset:0;z-index:100000;background:#000c;color:#efe3cc;display:flex;align-items:center;justify-content:center;font:18px system-ui;text-align:center;padding:20px";
+        b.textContent = m.dm ? "El DM te ha dado el rol de DM. Recargando\u2026" : "El DM te ha quitado el rol de DM. Recargando\u2026";
+        document.body.appendChild(b);
+        setTimeout(() => {
+          location.href = location.pathname + "?mesa=" + encodeURIComponent(roomCode);
+        }, 1200);
+      }
+      return;
+    }
+    if (m.t === "kicked") {
+      kickedFlag = true;
+      setConn(false);
+      const b = document.createElement("div");
+      b.style.cssText = "position:fixed;inset:0;z-index:100000;background:#000d;color:#efe3cc;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;font:18px system-ui;text-align:center;padding:20px";
+      b.innerHTML = "<div>El DM te ha expulsado de la mesa.</div>";
+      document.body.appendChild(b);
+      try {
+        hostConn.close();
+      } catch (e) {
+      }
       return;
     }
     if (m.t === "emit") {
@@ -3019,17 +3144,17 @@ label.chk input{width:auto}
 </head>
 <body>
 <header>
-  <h1>🎲 Mesa Virtual D&amp;D</h1>
+  <h1>🎲 Mesa Virtual</h1>
   <span id="sceneName" class="chip"></span>
-  <span id="scNav" style="display:none;gap:4px;align-items:center"><button id="scPrev" title="Mapa anterior">◀</button><select id="scSel" style="width:210px;max-width:34vw" title="Ir a un mapa del tablero"></select><button id="scNext" title="Mapa siguiente">▶</button><button id="bShow" title="Hace que los jugadores vean la zona que tú estás viendo">📍 Llevar a jugadores aquí</button><button id="bDark" title="Activa o desactiva la oscuridad automática (luz y visión) en el mapa que estás viendo">🌑 Oscuridad</button></span>
+  <span id="scNav" style="display:none;gap:4px;align-items:center"><button id="scPrev" title="Mapa anterior">◀</button><select id="scSel" style="width:210px;max-width:34vw" title="Ir a un mapa del tablero"></select><button id="scNext" title="Mapa siguiente">▶</button><button id="bShow" title="Hace que los jugadores vean la zona que tú estás viendo">📍<span class="lbl"> Llevar aquí</span></button><button id="bDark" title="Activa o desactiva la oscuridad automática (luz y visión) en el mapa que estás viendo">🌑<span class="lbl"> Oscuridad</span></button></span>
   <span class="sp"></span>
   <span id="net" class="chip">conectando…</span>
   <span id="who" class="chip"></span>
-  <button id="bSnd" title="Activa el sonido de los efectos (se oyen más fuerte cuanto más cerca está tu cámara)">🔇 Sonido</button>
-  <button id="bLite" title="Modo ligero: menos efectos y mapas más pequeños, para teléfonos lentos"></button>
-  <button id="bFit" title="Ajustar el mapa a la pantalla">⤢ Ajustar</button>
-  <button id="bHelp" title="Ayuda">? Ayuda</button>
-  <button id="bSide" class="mob">☰ Panel</button>
+  <button id="bSnd" class="ib" title="Sonido de los efectos (se oye más fuerte cuanto más cerca está tu cámara)">🔇</button>
+  <button id="bLite" class="ib" title="Modo ligero"></button>
+  <button id="bFit" class="ib" title="Ajustar el mapa a la pantalla">⤢</button>
+  <button id="bHelp" class="ib" title="Ayuda">?</button>
+  <button id="bSide" class="mob ib" title="Abrir o cerrar el panel">☰</button>
 </header>
 
 <div id="app">
@@ -3210,10 +3335,12 @@ label.chk input{width:auto}
       </section>
 
       <section id="t-table" hidden>
+        <h3 id="peerH">Jugadores</h3>
+        <div id="peerList"></div>
         <h3>Sonido</h3>
         <label class="chk"><input id="sndOn" type="checkbox"> Activar el sonido de los efectos</label>
         <label>Volumen general <input id="sndVol" type="range" min="0" max="1" step="0.05"></label>
-        <p class="hint">Cada efecto se oye más fuerte cuanto más cerca está tu cámara y se va apagando al alejarte. Hay que activarlo con un clic (el navegador no deja que suene solo).</p>
+        <p class="hint">Se oye más fuerte cuanto más cerca está tu cámara. Actívalo con un clic.</p>
         <h3>Dados</h3>
         <div id="dice" class="btns"></div>
         <div class="row">
@@ -3224,8 +3351,6 @@ label.chk input{width:auto}
         <h3>Iniciativa</h3>
         <div id="initBar" class="btns"></div>
         <div id="initList"></div>
-        <h3>Conectados</h3>
-        <div id="peerList" class="hint"></div>
       </section>
     </div>
   </aside>
@@ -3252,6 +3377,8 @@ label.chk input{width:auto}
     <li><b>Distancia al mover:</b> al arrastrar una ficha (PJ, PNJ u objeto) aparece una línea con las casillas y los pies que has recorrido. En la barra de arriba eliges cómo cuentan las diagonales (cuentan 1, 1-2-1 o reales); la regla usa lo mismo.</li>
     <li><b>Señal:</b> Alt + clic en cualquier herramienta marca un punto que ven todos.</li>
     <li><b>Atajos:</b> V mover · R regla · P dibujar · Z zona · E borrar · G señal · F niebla · C cuadrícula · Supr borra · Ctrl+D duplica · flechas mueven una casilla.</li>
+      <li><b>Anclar:</b> clic derecho sobre tu ficha → <i>⚓ Anclar a otra ficha…</i> y haz clic en la otra; se mueven juntas. Con <i>Soltar ancla</i> se separan.</li>
+    <li><b>Jugadores (DM):</b> toca «● en línea» arriba o abre la pestaña <i>Mesa</i> para ver quién está conectado, darle el rol de DM o expulsarlo.</li>
   </ul>
   <h2 style="margin-top:14px">Invitar a tus amigos</h2>
   <ol>
@@ -3405,6 +3532,75 @@ function stepTW(ts) {
   }
   dirty = true;
 }
+function kidsOf(k) {
+  const r = [];
+  for (const col of ["pcs", "npcs"]) for (const [id, d] of S[col]) if (d.anc === k) r.push({ k: col + "/" + id, col, id, d });
+  return r;
+}
+function followKids(k, dx, dy, depth) {
+  if (!dx && !dy || depth > 6) return;
+  for (const kd of kidsOf(k)) {
+    if (dragSet && dragSet.has(kd.k)) continue;
+    if (kd.col === "npcs" && !isDM()) continue;
+    const ox = num(kd.d.x, 0), oy = num(kd.d.y, 0), tx = Math.round(ox + dx), ty = Math.round(oy + dy);
+    save(kd.col, kd.id, { x: tx, y: ty }, { depth });
+    kd.d.x = ox;
+    kd.d.y = oy;
+    TW.set(kd.k, { tx, ty, tau: 26 });
+  }
+}
+function startAnchor(k) {
+  S.anchorPick = k;
+  cv.style.cursor = "crosshair";
+  toast("Haz clic en la ficha a la que quieres anclarla (Esc cancela)", 4500);
+}
+function setAnchor(ch, pk) {
+  let q = pk, n = 0;
+  while (q && n++ < 30) {
+    if (q === ch.k) {
+      toast("No se puede: formar\xEDa un c\xEDrculo de anclas", 2600);
+      return;
+    }
+    const it = item(q);
+    q = it && it.d.anc;
+  }
+  const p = item(pk);
+  if (!p) return;
+  save(ch.col, ch.id, { anc: pk });
+  toast("\u2693 Anclada a \xAB" + str(p.d.nm, 24) + "\xBB: se mueve con ella", 2600);
+}
+addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && S.anchorPick) {
+    S.anchorPick = null;
+    cv.style.cursor = "";
+    toast("Anclaje cancelado", 1200);
+  }
+});
+function drawAnchors(c, z) {
+  for (const it of L.toks) {
+    const a = it.d.anc;
+    if (!a) continue;
+    const pr = item(a);
+    if (!pr) continue;
+    const vis = (i) => i.col === "pcs" || canSee(i);
+    if (!vis(it) || !vis(pr)) continue;
+    c.save();
+    c.setLineDash([7 / z, 6 / z]);
+    c.strokeStyle = "#e0a04acc";
+    c.lineWidth = 2 / z;
+    c.beginPath();
+    c.moveTo(it.d.x, it.d.y);
+    c.lineTo(pr.d.x, pr.d.y);
+    c.stroke();
+    c.setLineDash([]);
+    const r = Math.max(num(it.d.w, gsz()), num(it.d.h, gsz())) / 2;
+    c.font = 15 / z + "px system-ui";
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillText("\u2693", it.d.x + r * 0.8, it.d.y - r * 0.8);
+    c.restore();
+  }
+}
 function save(col, id, patch, opt) {
   if (TW.size && ("x" in patch || "y" in patch)) TW.delete(col + "/" + id);
   if (col === "walls") S._wv = (S._wv || 0) + 1;
@@ -3412,12 +3608,18 @@ function save(col, id, patch, opt) {
   const m = S[col];
   let cur = m.get(id);
   const isNew = !cur;
+  let fdx = 0, fdy = 0;
+  if (cur && (col === "pcs" || col === "npcs") && ("x" in patch || "y" in patch) && isDM()) {
+    fdx = num(patch.x, cur.x) - num(cur.x, 0);
+    fdy = num(patch.y, cur.y) - num(cur.y, 0);
+  }
   if (cur) Object.assign(cur, patch);
   else {
     cur = { ...patch };
     m.set(id, cur);
     rebuild();
   }
+  if (fdx || fdy) followKids(col + "/" + id, fdx, fdy, (opt.depth || 0) + 1);
   dirty = true;
   uiDirty = true;
   if (!db) return;
@@ -3521,6 +3723,10 @@ function ingest(col, snap) {
     const nd = { ...c.doc.data() }, old = S[col].get(id);
     if (old && c.type === "modified" && (col === "pcs" || col === "npcs") && typeof nd.x === "number" && typeof old.x === "number") {
       if (nd.x !== old.x || nd.y !== old.y) {
+        if (isDM() && col === "pcs" && nd.own !== S.me.id) {
+          const w0 = TW.get(k), px = w0 ? w0.tx : old.x, py = w0 ? w0.ty : old.y;
+          followKids(k, nd.x - px, nd.y - py, 1);
+        }
         if (Math.hypot(nd.x - old.x, nd.y - old.y) < gsz() * 40) {
           const nw = performance.now(), iv = nw - (LR[k] || 0);
           LR[k] = nw;
@@ -4255,7 +4461,7 @@ function sndTick() {
   for (const id of [...SND.voices.keys()]) if (!keep.has(id)) sndKill(id);
 }
 function sndSync() {
-  $("#bSnd").textContent = SND.on ? "\u{1F50A} Sonido" : "\u{1F507} Sonido";
+  $("#bSnd").textContent = SND.on ? "\u{1F50A}" : "\u{1F507}";
   $("#bSnd").classList.toggle("on", SND.on);
   $("#sndOn").checked = SND.on;
   setV($("#sndVol"), SND.vol);
@@ -5209,6 +5415,7 @@ function render(t) {
     drawDrawing(c, it.d, z, scAt(o.x, o.y));
   }
   for (const it of L.toks) if (inV(it.d.x, it.d.y, Math.max(num(it.d.w, gs), num(it.d.h, gs)) + gs) && (it.col === "pcs" || canSee(it))) drawTok(c, it, t, z);
+  drawAnchors(c, z);
   for (const it of L.fx) {
     const d = it.d;
     if (d.hid && !dmView()) continue;
@@ -5641,7 +5848,7 @@ function selKeys() {
 }
 function sendPresence(w, m) {
   if (!room) return;
-  const p = { n: S.me.name || "?", c: S.me.color, s: 1 };
+  const p = { n: S.me.name || "?", c: S.me.color, s: 1, d: S.me.dm ? 1 : 0 };
   if (w) {
     p.x = Math.round(w.x);
     p.y = Math.round(w.y);
@@ -5680,6 +5887,16 @@ cv.addEventListener("pointerdown", (e) => {
     return;
   }
   const w = toWorld(p.x, p.y);
+  if (S.anchorPick && e.button === 0) {
+    const ch = item(S.anchorPick);
+    S.anchorPick = null;
+    cv.style.cursor = "";
+    const tg = hitTok(w.x, w.y);
+    if (ch && tg && tg.k !== ch.k) setAnchor(ch, tg.k);
+    else toast("Anclaje cancelado", 1200);
+    ptrs.delete(e.pointerId);
+    return;
+  }
   clearTimeout(lpT);
   lpT = 0;
   if (e.pointerType === "touch" && ptrs.size === 1) {
@@ -6170,6 +6387,10 @@ function openCtx(px, py, w) {
     if (dm && it.col === "npcs") items.push({ t: d.hid ? "\u{1F441}  Mostrar a los jugadores" : "\u{1F648}  Ocultar a los jugadores", fn: () => multi ? bulk("hid") : save("npcs", it.id, { hid: !d.hid }) });
     items.push({ t: d.lk ? "\u{1F513}  Desbloquear" : "\u{1F512}  Bloquear", fn: () => multi ? bulk("lk") : save(it.col, it.id, { lk: !d.lk }) });
     if (!multi && (dm || own) && !d.lk) items.push({ t: "\u21BB  Girar 90\xB0", fn: () => save(it.col, it.id, { rot: (num(d.rot, 0) + 90) % 360 }) });
+    if (!multi && (dm || own)) {
+      const pa = d.anc && item(d.anc);
+      items.push(pa ? { t: "\u2693  Soltar ancla (de " + str(pa.d.nm, 18) + ")", fn: () => save(it.col, it.id, { anc: null }) } : { t: "\u2693  Anclar a otra ficha\u2026", fn: () => startAnchor(it.k) });
+    }
     sep();
     items.push({ t: "\u29C9  Duplicar", fn: dupSel });
     items.push({ t: "\u2B50  Guardar en mi biblioteca", fn: saveLib });
@@ -6323,7 +6544,7 @@ function buildTools() {
   nav.textContent = "";
   for (const [id, ic, nm, key, dm] of TOOLS) {
     if (dm && !isDM()) continue;
-    nav.append(E("button", { "data-tool": id, title: nm + " (" + key + ")", class: S.tool === id ? "on" : "", onclick: () => setTool(id) }, E("span", { text: ic }), nm));
+    nav.append(E("button", { "data-tool": id, title: nm + " (" + key + ")", class: S.tool === id ? "on" : "", onclick: () => setTool(id) }, E("span", { text: ic }), E("i", { class: "tn", text: nm })));
   }
 }
 function setTool(t) {
@@ -6964,6 +7185,10 @@ function setTab(t) {
 }
 document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
 $("#bSide").onclick = () => $("#side").classList.toggle("open");
+$("#net").onclick = () => {
+  setTab("table");
+  $("#side").classList.add("open");
+};
 $("#bFit").onclick = fitView;
 $("#bHelp").onclick = () => $("#ovHelp").classList.add("show");
 $("#helpOk").onclick = () => $("#ovHelp").classList.remove("show");
@@ -6986,8 +7211,40 @@ function setNet() {
   } else {
     const c = room && room.connected && room.connected();
     const others = S.peers.filter((p) => !p.isMe).length;
-    n.textContent = (c ? "en vivo \xB7 " : "") + (others + 1) + " conectado" + (others ? "s" : "");
+    n.textContent = (c ? "\u25CF " : "") + (others + 1) + " en l\xEDnea";
+    n.title = "Ver qui\xE9n est\xE1 conectado";
     n.className = "chip ok";
+  }
+}
+function renderPeers(bn) {
+  const mz2 = window.__mesa, host = !!(mz2 && mz2.isHost && mz2.isHost()), pl = $("#peerList");
+  pl.textContent = "";
+  $("#peerH").textContent = "Jugadores (" + S.peers.length + ")";
+  const isD = (p) => p.dm !== void 0 ? !!p.dm : !!(p.presence && p.presence.d);
+  const list = [...S.peers].sort((a, b) => b.isMe - a.isMe || isD(b) - isD(a));
+  for (const p of list) {
+    const pr = p.presence || {}, nm = (p.isMe ? str(S.me.name, 24) : str(pr.n, 24)) || "?";
+    const row = E("div", { class: "prow" }, E("span", { class: "dot", style: "background:" + okCss(pr.c, "#888") }), E("span", { class: "nm", text: nm + (p.isMe ? " (t\xFA)" : "") }));
+    const pdm = isD(p);
+    if (pdm) row.append(E("span", { class: "tag", text: "DM" }));
+    if (host && !p.isMe) {
+      row.append(E("button", { class: "sm", title: pdm ? "Quitarle el rol de DM" : "Darle el rol de DM (podr\xE1 editar todo)", text: pdm ? "Quitar DM" : "Hacer DM", onclick: () => {
+        if (pdm || confirm("\xBFDar el rol de DM a " + nm + "? Podr\xE1 editar mapas, fichas y efectos.")) mz2.setDM(p.peer, !pdm);
+      } }));
+      row.append(E("button", { class: "sm danger", title: "Expulsar de la mesa", text: "Expulsar", onclick: () => {
+        if (confirm("\xBFExpulsar a " + nm + " de la mesa?")) mz2.kick(p.peer);
+      } }));
+    }
+    pl.append(row);
+  }
+  if (S.peers.length <= 1) pl.append(E("p", { class: "hint", text: "Nadie m\xE1s por ahora. Comparte el enlace de la mesa." }));
+  if (host && bn.length) {
+    pl.append(E("div", { class: "hint", text: "Expulsados:" }));
+    for (const [uid2, nm] of bn) pl.append(E("div", { class: "prow" }, E("span", { class: "nm", text: nm || "?" }), E("button", { class: "sm", text: "Permitir de nuevo", onclick: () => {
+      mz2.unban(uid2);
+      uiDirty = true;
+      sigs.pp = null;
+    } })));
   }
 }
 function setWho() {
@@ -7321,11 +7578,8 @@ function syncTable() {
       l.append(row);
     });
   }
-  const others = S.peers.filter((p) => !p.isMe);
-  if (sig("pp", others.map((p) => [p.peer, str(p.presence && p.presence.n, 24)]))) {
-    const pl = $("#peerList");
-    pl.textContent = others.length ? others.map((p) => str(p.presence && p.presence.n, 24) || "?").join(", ") : "Nadie m\xE1s por ahora.";
-  }
+  const mz2 = window.__mesa, bn = mz2 && mz2.banned ? mz2.banned() : [];
+  if (sig("pp", [S.peers.map((p) => [p.peer, p.isMe ? str(S.me.name, 24) : str(p.presence && p.presence.n, 24), p.dm !== void 0 ? !!p.dm : !!(p.presence && p.presence.d), !!p.isMe]), bn.map((b) => b[0]), !!S.me.dm])) renderPeers(bn);
 }
 $("#pName").oninput = (e) => patchSel({ nm: e.target.value.slice(0, 40) });
 function setSizeCells(wc, hc, which) {
@@ -7492,7 +7746,8 @@ $("#scSel").onchange = (e) => {
 };
 $("#bShow").onclick = showPlayersHere;
 $("#bSnd").onclick = () => sndSet(!SND.on);
-$("#bLite").textContent = LITE ? "\u26A1 Ligero: s\xED" : "\u26A1 Ligero: no";
+$("#bLite").textContent = "\u26A1";
+$("#bLite").title = LITE ? "Modo ligero: activado (clic para desactivar)" : "Modo ligero: desactivado (clic para activar, para tel\xE9fonos lentos)";
 $("#bLite").classList.toggle("on", LITE);
 $("#bLite").onclick = () => {
   try {
