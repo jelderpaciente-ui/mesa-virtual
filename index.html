@@ -3380,14 +3380,14 @@ function fail(e) {
   console.warn("db", e);
   toast(c === "invalid_argument" ? "No tienes permiso para guardar eso (\xBFeres Colaborador?)" : c === "quota_exceeded" ? "Base de datos llena: borra algo" : "No se pudo guardar (" + c + ")", 3500);
 }
-const TW = /* @__PURE__ */ new Map();
+const TW = /* @__PURE__ */ new Map(), LR = {};
 let twT = 0;
 function stepTW(ts) {
   const dt = Math.min(100, Math.max(1, ts - twT));
   twT = ts;
   if (!TW.size) return;
-  const a = 1 - Math.exp(-dt / 50);
   for (const [k, w] of TW) {
+    const a = 1 - Math.exp(-dt / (w.tau || 30));
     const it = item(k);
     if (!it || dragKey === k || dragSet && dragSet.has(k)) {
       TW.delete(k);
@@ -3429,9 +3429,10 @@ function save(col, id, patch, opt) {
   kick(k);
 }
 const FAST = !!window.__P2P;
+const lastF = {};
 function kick(k) {
   if (timers[k] || inflight.has(k)) return;
-  timers[k] = setTimeout(() => flush(k), FAST ? 30 : 130);
+  timers[k] = setTimeout(() => flush(k), FAST ? Math.max(0, 14 - (performance.now() - (lastF[k] || 0))) : 130);
 }
 let gate = Promise.resolve();
 const pace = () => {
@@ -3453,6 +3454,7 @@ async function flush(k) {
     const cur = S[col].get(id);
     const ref = db.doc(pathOf(k));
     if (FAST) {
+      lastF[k] = performance.now();
       if (cur) {
         const pr = p.full ? ref.set(clean(cur)) : ref.update(clean(p.patch)).catch((e) => {
           if (e && e.code === "invalid_argument") return ref.set(clean(cur));
@@ -3520,7 +3522,9 @@ function ingest(col, snap) {
     if (old && c.type === "modified" && (col === "pcs" || col === "npcs") && typeof nd.x === "number" && typeof old.x === "number") {
       if (nd.x !== old.x || nd.y !== old.y) {
         if (Math.hypot(nd.x - old.x, nd.y - old.y) < gsz() * 40) {
-          TW.set(k, { tx: nd.x, ty: nd.y });
+          const nw = performance.now(), iv = nw - (LR[k] || 0);
+          LR[k] = nw;
+          TW.set(k, { tx: nd.x, ty: nd.y, tau: Math.min(45, Math.max(14, iv * 0.7)) });
           nd.x = old.x;
           nd.y = old.y;
         } else TW.delete(k);
@@ -7161,13 +7165,13 @@ function syncLibPane() {
     const l = $("#libList");
     l.textContent = "";
     if (!S.lib.size) l.append(E("div", { class: "hint", text: "Vac\xEDa. Selecciona algo y pulsa \u2B50 Guardar selecci\xF3n." }));
-    let lastF = null;
+    let lastF2 = null;
     const fcount = {};
     for (const [, d] of ents) fcount[d.fo || ""] = (fcount[d.fo || ""] || 0) + 1;
     for (const [id, d] of ents) {
       const f = d.fo || "";
-      if (f !== lastF) {
-        lastF = f;
+      if (f !== lastF2) {
+        lastF2 = f;
         if (f) l.append(E("div", { style: "font-weight:600;color:var(--ac);background:var(--pn2)", onclick: () => {
           if (S.libFold.has(f)) S.libFold.delete(f);
           else S.libFold.add(f);
@@ -7226,13 +7230,13 @@ function syncScenePane() {
       const l = $("#scList");
       l.textContent = "";
       if (!all.length) l.append(E("div", { class: "hint", text: "A\xFAn no hay mapas." }));
-      let lastF = null;
+      let lastF2 = null;
       const fcount = {};
       for (const x of list) fcount[x.d.fo || ""] = (fcount[x.d.fo || ""] || 0) + 1;
       for (const x of list) {
         const f = x.d.fo || "";
-        if (f !== lastF) {
-          lastF = f;
+        if (f !== lastF2) {
+          lastF2 = f;
           if (f) l.append(E("div", { style: "font-weight:600;color:var(--ac);background:var(--pn2)", onclick: () => {
             if (S.fold.has(f)) S.fold.delete(f);
             else S.fold.add(f);
