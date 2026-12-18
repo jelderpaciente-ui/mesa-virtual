@@ -3379,7 +3379,7 @@ label.chk input{width:auto}
     <li><b>Atajos:</b> V mover · R regla · P dibujar · Z zona · E borrar · G señal · F niebla · C cuadrícula · Supr borra · Ctrl+D duplica · flechas mueven una casilla.</li>
       <li><b>Anclar:</b> clic derecho sobre tu ficha → <i>⚓ Anclar a otra ficha…</i> y haz clic en la otra; se mueven juntas. Con <i>Soltar ancla</i> se separan.</li>
     <li><b>Jugadores (DM):</b> toca «● en línea» arriba o abre la pestaña <i>Mesa</i> para ver quién está conectado, darle el rol de DM o expulsarlo.</li>
-      <li><b>Atacar:</b> herramienta ⚔️ <i>Atacar</i> (tecla A). Elige el tipo (corte, corte mágico, disparo, disparo mágico), haz clic en la ficha que ataca y luego en el objetivo. El corte sale en la dirección del enemigo (8 direcciones) y los disparos viajan hasta él; todos lo ven. Un jugador solo puede atacar con sus propias fichas.</li>
+      <li><b>Atacar:</b> herramienta ⚔️ <i>Atacar</i> (tecla A). Elige el tipo (corte, corte mágico, disparo, disparo mágico), haz clic en la ficha que ataca y luego en el objetivo, o en cualquier punto del mapa para atacarlo (Mayús = sin ajustar a la cuadrícula; Esc cancela). El corte sale en la dirección del enemigo (8 direcciones) y los disparos viajan hasta él; todos lo ven. Un jugador solo puede atacar con sus propias fichas.</li>
   </ul>
   <h2 style="margin-top:14px">Invitar a tus amigos</h2>
   <ol>
@@ -3571,6 +3571,11 @@ function setAnchor(ch, pk) {
   toast("\u2693 Anclada a \xAB" + str(p.d.nm, 24) + "\xBB: se mueve con ella", 2600);
 }
 addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && S.tool === "attack" && S.atk.from) {
+    S.atk.from = null;
+    renderOpts();
+    dirty = true;
+  }
   if (e.key === "Escape" && S.anchorPick) {
     S.anchorPick = null;
     cv.style.cursor = "";
@@ -5923,7 +5928,7 @@ cv.addEventListener("pointerdown", (e) => {
   }
   const tool = S.tool;
   if (tool === "attack") {
-    if (e.button === 0) atkClick(w);
+    if (e.button === 0) atkClick(w, e.shiftKey);
     return;
   }
   if (tool === "select") {
@@ -6573,7 +6578,7 @@ function atkAuto() {
     if (mine.length === 1) A.from = mine[0].k;
   }
 }
-function atkClick(w) {
+function atkClick(w, noSnap) {
   const A = S.atk, hit = hitTok(w.x, w.y), f = A.from && item(A.from);
   if (!f) {
     if (!hit) {
@@ -6590,17 +6595,22 @@ function atkClick(w) {
     toast("Atacante: " + str(hit.d.nm, 20) + ". Ahora haz clic en el objetivo", 2600);
     return;
   }
-  if (!hit || hit.k === A.from) {
+  if (hit && hit.k === A.from) {
     A.from = null;
     renderOpts();
     dirty = true;
     return;
   }
-  doAttack(f, hit);
+  if (hit) {
+    doAttack(f, hit);
+    return;
+  }
+  const q = noSnap ? w : snapPt(w.x, w.y), gs = gsz();
+  doAttack(f, { k: "", col: "map", d: { x: q.x, y: q.y, w: 0, h: 0, nm: "el mapa" }, _pt: gs });
 }
 function doAttack(f, t) {
   const A = S.atk, gs = gsz(), dx = num(t.d.x, 0) - num(f.d.x, 0), dy = num(t.d.y, 0) - num(f.d.y, 0);
-  const p = { k: A.type, fx: Math.round(num(f.d.x, 0)), fy: Math.round(num(f.d.y, 0)), tx: Math.round(num(t.d.x, 0)), ty: Math.round(num(t.d.y, 0)), fk: f.k, tk: t.k, c: S.me.color, n: str(f.d.nm, 24), tn: str(t.d.nm, 24), gs: Math.round(gs), tr: Math.round(Math.max(num(t.d.w, gs), num(t.d.h, gs)) / 2) };
+  const p = { k: A.type, fx: Math.round(num(f.d.x, 0)), fy: Math.round(num(f.d.y, 0)), tx: Math.round(num(t.d.x, 0)), ty: Math.round(num(t.d.y, 0)), fk: f.k, tk: t.k || "", c: S.me.color, n: str(f.d.nm, 24), tn: str(t.d.nm, 24), gs: Math.round(gs), tr: t._pt ? Math.round(gs * 0.5) : Math.round(Math.max(num(t.d.w, gs), num(t.d.h, gs)) / 2) };
   const ang = Math.atan2(dy, dx), di = (Math.round(ang / (Math.PI / 4)) % 8 + 8) % 8, edge = (Math.hypot(dx, dy) - (num(f.d.w, gs) + num(t.d.w, gs)) / 2) / gs, cells = Math.max(0, Math.round(Math.hypot(dx, dy) / gs * 10) / 10);
   if (ATK[A.type].melee && edge > 0.9) toast("\u26A0 " + str(t.d.nm, 18) + " est\xE1 a " + cells + " casillas: el corte es cuerpo a cuerpo", 3200);
   else toast(ATK[A.type].ic + " " + str(f.d.nm, 16) + " \u2192 " + str(t.d.nm, 16) + "  (" + DIRN[di] + ", " + cells + (cells === 1 ? " casilla)" : " casillas)"), 2200);
@@ -6702,7 +6712,7 @@ function drawAtks(c, z, now) {
     const hit = (t0, kind) => {
       const h = (age - t0) / 340;
       if (h < 0 || h > 1) return;
-      c.fillStyle = rgba("#ff4a3a", 0.38 * (1 - h));
+      c.fillStyle = a.tk ? rgba("#ff4a3a", 0.38 * (1 - h)) : rgba("#ffd9a0", 0.22 * (1 - h));
       c.beginPath();
       c.arc(T.x, T.y, a.tr * (0.9 + 0.2 * h), 0, 7);
       c.fill();
@@ -6832,7 +6842,7 @@ function drawAtkUI(c, z, now) {
     c.arc(num(f.d.x, 0), num(f.d.y, 0), r, 0, 7);
     c.stroke();
     if (cursorPos) {
-      const hv = hitTok(cursorPos.x, cursorPos.y), tgt = hv && hv.k !== f.k ? hv : null, tx = tgt ? num(tgt.d.x, 0) : cursorPos.x, ty = tgt ? num(tgt.d.y, 0) : cursorPos.y;
+      const hv = hitTok(cursorPos.x, cursorPos.y), tgt = hv && hv.k !== f.k ? hv : null, gp = !hv && S.snap ? snapPt(cursorPos.x, cursorPos.y) : cursorPos, tx = tgt ? num(tgt.d.x, 0) : gp.x, ty = tgt ? num(tgt.d.y, 0) : gp.y;
       c.strokeStyle = rgba(tgt ? "#ff6a5a" : "#ffd24a", 0.8);
       c.lineWidth = 2 / z;
       c.setLineDash([8 / z, 6 / z]);
@@ -6849,6 +6859,22 @@ function drawAtkUI(c, z, now) {
         c.arc(tx, ty, Math.max(num(tgt.d.w, gs), num(tgt.d.h, gs)) / 2 + 6 / z, 0, 7);
         c.stroke();
         label(c, ATK[A.type].ic + " " + DIRN[di] + " \xB7 " + cells + " cas.", tx, ty - Math.max(num(tgt.d.w, gs), num(tgt.d.h, gs)) / 2 - 16 / z, z);
+      } else if (!hv) {
+        const gs = gsz(), dx = tx - num(f.d.x, 0), dy = ty - num(f.d.y, 0), di = (Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) % 8 + 8) % 8, cells = Math.round(Math.hypot(dx, dy) / gs * 10) / 10;
+        c.strokeStyle = rgba("#ffd24a", 0.9);
+        c.lineWidth = 2.5 / z;
+        c.beginPath();
+        c.arc(tx, ty, gs * 0.32, 0, 7);
+        c.moveTo(tx - gs * 0.46, ty);
+        c.lineTo(tx - gs * 0.18, ty);
+        c.moveTo(tx + gs * 0.18, ty);
+        c.lineTo(tx + gs * 0.46, ty);
+        c.moveTo(tx, ty - gs * 0.46);
+        c.lineTo(tx, ty - gs * 0.18);
+        c.moveTo(tx, ty + gs * 0.18);
+        c.lineTo(tx, ty + gs * 0.46);
+        c.stroke();
+        label(c, ATK[A.type].ic + " mapa " + DIRN[di] + " \xB7 " + cells + " cas.", tx, ty - gs * 0.62, z);
       }
     }
   } else if (cursorPos) {
@@ -6942,7 +6968,7 @@ function renderOpts() {
         A.type = id;
         renderOpts();
       } })),
-      E("span", { style: "color:var(--mu)", text: f ? "Atacante: " + str(f.d.nm, 20) + " \u2192 clic en el objetivo" : "1) clic en la ficha que ataca" })
+      E("span", { style: "color:var(--mu)", text: f ? "Atacante: " + str(f.d.nm, 20) + " \u2192 clic en el enemigo o en el mapa (Esc cancela)" : "1) clic en la ficha que ataca" })
     );
   } else if (t === "ruler") bar.append("Arrastra para medir distancias. Los dem\xE1s ven tu regla.");
   else if (t === "pen") bar.append("Color", colIn(() => S.pen.col, (v) => S.pen.col = v), "Grosor", E("select", { onchange: (ev) => S.pen.w = +ev.target.value }, [2, 4, 8, 14].map((n) => E("option", { value: n, selected: S.pen.w === n, text: n + " px" }))), E("button", { text: isDM() ? "Borrar todos los dibujos" : "Borrar mis dibujos", onclick: clearDrawings }));
