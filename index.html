@@ -4342,7 +4342,7 @@ function fogTarget() {
   const v = viewCenter(), m = mapAt(v.x, v.y);
   return m ? m.id : null;
 }
-const SND = { on: false, vol: 0.6, ctx: null, master: null, voices: /* @__PURE__ */ new Map(), bufs: {}, timer: null };
+const SND = { on: false, vol: 0.85, ctx: null, master: null, voices: /* @__PURE__ */ new Map(), bufs: {}, timer: null };
 try {
   const j = JSON.parse(localStorage.getItem("vtt_snd") || "{}");
   if (typeof j.vol === "number") SND.vol = clamp(j.vol, 0, 1);
@@ -4599,7 +4599,7 @@ function sndSet(on) {
   }
 }
 const MUS = { ch: [], n: 0, urls: /* @__PURE__ */ new Map(), seen: /* @__PURE__ */ new Set(), hint: /* @__PURE__ */ new Set(), ready: false, sig: "", on: null, rows: "", errT: 0, pv: null };
-const MUS_MAX = 4;
+const MUS_MAX = 4, MUS_BOOST = 3.2;
 const SILENT = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAABErAAABAAgAZGF0YQAAAAA=";
 const musDoc = () => S.world.get("snd") || { n: 0, items: [] };
 const musItems = () => {
@@ -4608,6 +4608,21 @@ const musItems = () => {
 };
 function musChans() {
   if (MUS.ch.length || !SND.ctx) return MUS.ch;
+  try {
+    const bus = SND.ctx.createGain();
+    bus.gain.value = MUS_BOOST;
+    const cp = SND.ctx.createDynamicsCompressor();
+    cp.threshold.value = -8;
+    cp.knee.value = 6;
+    cp.ratio.value = 14;
+    cp.attack.value = 4e-3;
+    cp.release.value = 0.18;
+    bus.connect(cp);
+    cp.connect(SND.master);
+    MUS.bus = bus;
+  } catch (e) {
+    MUS.bus = null;
+  }
   for (let i = 0; i <= MUS_MAX; i++) {
     const el = new Audio();
     el.preload = "auto";
@@ -4617,7 +4632,7 @@ function musChans() {
       g = SND.ctx.createGain();
       g.gain.value = 0;
       nd.connect(g);
-      g.connect(SND.master);
+      g.connect(MUS.bus || SND.master);
     } catch (e) {
       console.warn("mus", e);
       return MUS.ch;
@@ -4683,7 +4698,7 @@ function musPlay(c, it) {
         if (c.tk === tk) musErr(c, e);
       });
     }
-    c.g.gain.setTargetAtTime(clamp(num(it.vol, 0.8), 0, 1), SND.ctx.currentTime, 0.05);
+    c.g.gain.setTargetAtTime(clamp(num(it.vol, 1), 0, 1), SND.ctx.currentTime, 0.05);
     uiDirty = true;
   }).catch((e) => {
     if (c.tk === tk) musErr(c, e);
@@ -4714,7 +4729,7 @@ function musApply(c, it) {
   c.it = it;
   if (!!o.loop !== !!it.loop) c.el.loop = !!it.loop;
   if (o.vol !== it.vol) try {
-    c.g.gain.setTargetAtTime(clamp(num(it.vol, 0.8), 0, 1), SND.ctx.currentTime, 0.05);
+    c.g.gain.setTargetAtTime(clamp(num(it.vol, 1), 0, 1), SND.ctx.currentTime, 0.05);
   } catch (e) {
   }
   if (!!o.ps !== !!it.ps) {
@@ -4825,7 +4840,7 @@ function musPlayAll(eid) {
     toast("Ya suenan " + MUS_MAX + " sonidos a la vez: det\xE9n alguno", 3e3);
     return;
   }
-  const it = { id: uid(), aid: e.snd.aid, nm: str(e.nm, 40), vol: clamp(num(e.vol, 0.8), 0, 1), loop: e.lp ? 1 : 0, ps: 0 };
+  const it = { id: uid(), aid: e.snd.aid, nm: str(e.nm, 40), vol: clamp(num(e.vol, 1), 0, 1), loop: e.lp ? 1 : 0, ps: 0 };
   its.push(it);
   musWrite(its);
 }
@@ -4845,7 +4860,7 @@ function musPreview(eid) {
   }
   if (c.id) musFree(c, false);
   MUS.pv = eid;
-  musPlay(c, { id: "pv", aid: e.snd.aid, vol: 0.8, loop: 0, ps: 0 });
+  musPlay(c, { id: "pv", aid: e.snd.aid, vol: 1, loop: 0, ps: 0 });
   uiDirty = true;
 }
 function musDur(f) {
@@ -4885,7 +4900,7 @@ async function musUpload(files) {
       const dur = await musDur(f);
       const b = f.type ? f : new Blob([f], { type: "audio/mpeg" });
       const r = await assets.upload(b);
-      save("lib", uid(), { nm: f.name.replace(/\.[^.]+$/, "").slice(0, 40) || "Sonido", fo, snd: { aid: r.id, dur: Math.round(dur * 10) / 10, sz: f.size }, lp: 0, vol: 0.8, ts: Date.now() }, { replace: true });
+      save("lib", uid(), { nm: f.name.replace(/\.[^.]+$/, "").slice(0, 40) || "Sonido", fo, snd: { aid: r.id, dur: Math.round(dur * 10) / 10, sz: f.size }, lp: 0, vol: 1, ts: Date.now() }, { replace: true });
       ok++;
     } catch (e) {
       console.warn("mus upload", e);
@@ -4920,7 +4935,7 @@ function renderMus(dm) {
         E("button", { title: i.ps ? "Reanudar" : "Pausar", text: i.ps ? "\u25B6" : "\u23F8", onclick: () => musSet(i.id, { ps: i.ps ? 0 : 1 }) }),
         E("button", { title: "Repetir sin parar", class: i.loop ? "on" : "", text: "\u{1F501}", onclick: () => musSet(i.id, { loop: i.loop ? 0 : 1 }) }),
         E("button", { class: "danger", title: "Detener", text: "\u23F9", onclick: () => musRemove(i.id) }),
-        E("input", { type: "range", min: 0, max: 1, step: 0.01, value: num(i.vol, 0.8), style: "flex:1 1 100%", title: "Volumen de este sonido", oninput: (ev) => musSet(i.id, { vol: +ev.target.value }) })
+        E("input", { type: "range", min: 0, max: 1, step: 0.01, value: num(i.vol, 1), style: "flex:1 1 100%", title: "Volumen de este sonido", oninput: (ev) => musSet(i.id, { vol: +ev.target.value }) })
       ));
     }
   }
@@ -4979,7 +4994,7 @@ function renderMus(dm) {
         { style: "flex-wrap:wrap;background:var(--pn2)" },
         E("input", { type: "text", value: str(d.nm, 40), maxlength: 40, placeholder: "Nombre", style: "flex:1 1 100%", onchange: (ev) => save("lib", id, { nm: ev.target.value.slice(0, 40) }) }),
         E("input", { type: "text", value: str(d.fo, 30), maxlength: 30, list: "libFoList", placeholder: "Carpeta", style: "flex:1 1 100%", onchange: (ev) => save("lib", id, { fo: ev.target.value.slice(0, 30).trim() }) }),
-        E("label", { class: "hint", style: "flex:1 1 100%;margin:0" }, "Volumen al reproducir ", E("input", { type: "range", min: 0, max: 1, step: 0.01, value: num(d.vol, 0.8), onchange: (ev) => save("lib", id, { vol: +ev.target.value }) }))
+        E("label", { class: "hint", style: "flex:1 1 100%;margin:0" }, "Volumen al reproducir ", E("input", { type: "range", min: 0, max: 1, step: 0.01, value: num(d.vol, 1), onchange: (ev) => save("lib", id, { vol: +ev.target.value }) }))
       ));
     }
   }
