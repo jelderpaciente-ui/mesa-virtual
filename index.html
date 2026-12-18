@@ -3448,6 +3448,7 @@ label.chk input{width:auto}
       <li><b>Anclar:</b> clic derecho sobre tu ficha → <i>⚓ Anclar a otra ficha…</i> y haz clic en la otra; se mueven juntas. Con <i>Soltar ancla</i> se separan.</li>
     <li><b>Jugadores (DM):</b> toca «● en línea» arriba o abre la pestaña <i>Mesa</i> para ver quién está conectado, darle el rol de DM o expulsarlo.</li>
       <li><b>Atacar:</b> herramienta ⚔️ <i>Atacar</i> (tecla A). Elige el tipo (corte, corte mágico, disparo, disparo mágico), haz clic en la ficha que ataca y luego en el objetivo, o en cualquier punto del mapa para atacarlo (Mayús = sin ajustar a la cuadrícula; Esc cancela). El corte sale en la dirección del enemigo (8 direcciones) y los disparos viajan hasta él; todos lo ven. Un jugador solo puede atacar con sus propias fichas.</li>
+      <li><b>Hechizos:</b> herramienta ✨ <i>Hechizo</i> (tecla H). Elige el hechizo (bola de fuego, rayo, hielo, curación, escudo, misiles, rayo arcano, nube venenosa, teletransporte, luz divina), haz clic en quien lo lanza y luego en el objetivo o en un punto del mapa. Los de área muestran su radio y puedes cambiarlo. Curación y escudo se pueden lanzar sobre uno mismo.</li>
   </ul>
   <h2 style="margin-top:14px">Invitar a tus amigos</h2>
   <ol>
@@ -3639,7 +3640,7 @@ function setAnchor(ch, pk) {
   toast("\u2693 Anclada a \xAB" + str(p.d.nm, 24) + "\xBB: se mueve con ella", 2600);
 }
 addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && S.tool === "attack" && S.atk.from) {
+  if (e.key === "Escape" && (S.tool === "attack" || S.tool === "spell") && S.atk.from) {
     S.atk.from = null;
     renderOpts();
     dirty = true;
@@ -6327,7 +6328,7 @@ function drawGhost(c, z, sc) {
   c.restore();
 }
 function animating() {
-  if (S.pings.length || S.atks.length || act || S.tool === "attack" && S.atk.from) return true;
+  if (S.pings.length || S.atks.length || act || (S.tool === "attack" || S.tool === "spell") && S.atk.from) return true;
   for (const it of L.fx) {
     if (!it.d.hid || dmView()) return true;
   }
@@ -6525,7 +6526,7 @@ cv.addEventListener("pointerdown", (e) => {
     return;
   }
   const tool = S.tool;
-  if (tool === "attack") {
+  if (tool === "attack" || tool === "spell") {
     if (e.button === 0) atkClick(w, e.shiftKey);
     return;
   }
@@ -6698,7 +6699,7 @@ cv.addEventListener("pointermove", (e) => {
       lastPresence = now;
       sendPresence(w, null);
     }
-    if (S.tool === "fog" || S.stamp || S.wd || S.tool === "attack") dirty = true;
+    if (S.tool === "fog" || S.stamp || S.wd || S.tool === "attack" || S.tool === "spell") dirty = true;
     return;
   }
   if (act.type === "pan") {
@@ -7096,7 +7097,7 @@ addEventListener("keydown", (e) => {
     return;
   }
   const k = e.key.toLowerCase();
-  const tools = { v: "select", m: "maps", w: "wall", r: "ruler", p: "pen", z: "zone", e: "erase", g: "ping", a: "attack", f: "fog", c: "calib" };
+  const tools = { v: "select", m: "maps", w: "wall", r: "ruler", p: "pen", z: "zone", e: "erase", g: "ping", a: "attack", h: "spell", f: "fog", c: "calib" };
   if (!e.ctrlKey && !e.metaKey && tools[k]) {
     if ((k === "f" || k === "c" || k === "m" || k === "w") && !isDM()) return;
     setTool(tools[k]);
@@ -7148,7 +7149,7 @@ addEventListener("keydown", (e) => {
 addEventListener("keyup", (e) => {
   if (e.code === "Space") space = false;
 });
-const TOOLS = [["select", "\u270B", "Mover", "V"], ["maps", "\u{1F5FA}\uFE0F", "Mapas", "M", 1], ["wall", "\u{1F9F1}", "Muros", "W", 1], ["ruler", "\u{1F4CF}", "Regla", "R"], ["pen", "\u270F\uFE0F", "Dibujar", "P"], ["zone", "\u2B55", "Zona", "Z"], ["erase", "\u{1F9FD}", "Borrar", "E"], ["ping", "\u{1F4CD}", "Se\xF1al", "G"], ["attack", "\u2694\uFE0F", "Atacar", "A"], ["fog", "\u{1F32B}\uFE0F", "Niebla", "F", 1], ["calib", "\u{1F4D0}", "Cuadr\xEDcula", "C", 1]];
+const TOOLS = [["select", "\u270B", "Mover", "V"], ["maps", "\u{1F5FA}\uFE0F", "Mapas", "M", 1], ["wall", "\u{1F9F1}", "Muros", "W", 1], ["ruler", "\u{1F4CF}", "Regla", "R"], ["pen", "\u270F\uFE0F", "Dibujar", "P"], ["zone", "\u2B55", "Zona", "Z"], ["erase", "\u{1F9FD}", "Borrar", "E"], ["ping", "\u{1F4CD}", "Se\xF1al", "G"], ["attack", "\u2694\uFE0F", "Atacar", "A"], ["spell", "\u2728", "Hechizo", "H"], ["fog", "\u{1F32B}\uFE0F", "Niebla", "F", 1], ["calib", "\u{1F4D0}", "Cuadr\xEDcula", "C", 1]];
 function buildTools() {
   const nav = $("#tools");
   nav.textContent = "";
@@ -7159,7 +7160,7 @@ function buildTools() {
 }
 const ATK = { cut: { n: "Corte", ic: "\u2694\uFE0F", melee: 1, col: "#eef3ff" }, mcut: { n: "Corte m\xE1gico", ic: "\u2728", melee: 1, col: "#b98aff" }, shot: { n: "Disparo", ic: "\u{1F3F9}", melee: 0, col: "#e8d9b0" }, mshot: { n: "Disparo m\xE1gico", ic: "\u{1F52E}", melee: 0, col: "#5fd0ff" } };
 const DIRN = ["E", "SE", "S", "SO", "O", "NO", "N", "NE"];
-S.atk = { type: "cut", from: null };
+S.atk = { type: "cut", from: null, r: 2 };
 S.atks = [];
 const atkMine = (it) => !!it && (isDM() || it.col === "pcs" && it.d.own === S.me.id);
 function atkAuto() {
@@ -7193,7 +7194,7 @@ function atkClick(w, noSnap) {
     toast("Atacante: " + str(hit.d.nm, 20) + ". Ahora haz clic en el objetivo", 2600);
     return;
   }
-  if (hit && hit.k === A.from) {
+  if (hit && hit.k === A.from && !(SPELL[A.type] && SPELL[A.type].self)) {
     A.from = null;
     renderOpts();
     dirty = true;
@@ -7210,7 +7211,11 @@ function doAttack(f, t) {
   const A = S.atk, gs = gsz(), dx = num(t.d.x, 0) - num(f.d.x, 0), dy = num(t.d.y, 0) - num(f.d.y, 0);
   const p = { k: A.type, fx: Math.round(num(f.d.x, 0)), fy: Math.round(num(f.d.y, 0)), tx: Math.round(num(t.d.x, 0)), ty: Math.round(num(t.d.y, 0)), fk: f.k, tk: t.k || "", c: S.me.color, n: str(f.d.nm, 24), tn: str(t.d.nm, 24), gs: Math.round(gs), tr: t._pt ? Math.round(gs * 0.5) : Math.round(Math.max(num(t.d.w, gs), num(t.d.h, gs)) / 2) };
   const ang = Math.atan2(dy, dx), di = (Math.round(ang / (Math.PI / 4)) % 8 + 8) % 8, edge = (Math.hypot(dx, dy) - (num(f.d.w, gs) + num(t.d.w, gs)) / 2) / gs, cells = Math.max(0, Math.round(Math.hypot(dx, dy) / gs * 10) / 10);
-  if (ATK[A.type].melee && edge > 0.9) toast("\u26A0 " + str(t.d.nm, 18) + " est\xE1 a " + cells + " casillas: el corte es cuerpo a cuerpo", 3200);
+  const sp0 = SPELL[A.type];
+  if (sp0) {
+    p.r = sp0.area ? A.r || sp0.area : 0;
+    toast(sp0.ic + " " + sp0.n + ": " + str(f.d.nm, 16) + (t.k === f.k ? "" : " \u2192 " + str(t.d.nm, 16)) + (p.r ? " (radio " + p.r + " cas.)" : ""), 2200);
+  } else if (ATK[A.type].melee && edge > 0.9) toast("\u26A0 " + str(t.d.nm, 18) + " est\xE1 a " + cells + " casillas: el corte es cuerpo a cuerpo", 3200);
   else toast(ATK[A.type].ic + " " + str(f.d.nm, 16) + " \u2192 " + str(t.d.nm, 16) + "  (" + DIRN[di] + ", " + cells + (cells === 1 ? " casilla)" : " casillas)"), 2200);
   if (room) room.emit("atk", p).catch(() => addAtk(p));
   else addAtk(p);
@@ -7222,11 +7227,11 @@ function atkVisible(a) {
   return seenAt(a.tx, a.ty) || seenAt(a.fx, a.fy);
 }
 function addAtk(m) {
-  if (!m || !ATK[m.k]) return;
+  if (!m || !(ATK[m.k] || SPELL[m.k])) return;
   for (const q of ["fx", "fy", "tx", "ty"]) if (typeof m[q] !== "number" || !isFinite(m[q])) return;
-  const gs = clamp(num(m.gs, 70), 8, 400), dist = Math.hypot(m.tx - m.fx, m.ty - m.fy), melee = ATK[m.k].melee;
-  const fl = melee ? 0 : clamp(dist / (gs * 18) * 1e3, 230, 720), dur = melee ? m.k === "cut" ? 430 : 560 : fl + 380;
-  const a = { k: m.k, fx: m.fx, fy: m.fy, tx: m.tx, ty: m.ty, fk: str(m.fk, 60), tk: str(m.tk, 60), gs, tr: clamp(num(m.tr, gs / 2), 4, gs * 8), c: okCss(m.c, "#ffffff"), fl, dur, t0: performance.now(), n: str(m.n, 24), tn: str(m.tn, 24) };
+  const gs = clamp(num(m.gs, 70), 8, 400), dist = Math.hypot(m.tx - m.fx, m.ty - m.fy), spl = SPELL[m.k], melee = spl ? 0 : ATK[m.k].melee;
+  const fl = spl ? spl.fl ? clamp(dist / (gs * (spl.fs || 16)) * 1e3, 300, 800) : 0 : melee ? 0 : clamp(dist / (gs * 18) * 1e3, 230, 720), dur = spl ? fl + spl.dur : melee ? m.k === "cut" ? 430 : 560 : fl + 380;
+  const a = { sp: spl ? 1 : 0, rc: spl ? clamp(num(m.r, spl.area || 0), 0, 10) : 0, k: m.k, fx: m.fx, fy: m.fy, tx: m.tx, ty: m.ty, fk: str(m.fk, 60), tk: str(m.tk, 60), gs, tr: clamp(num(m.tr, gs / 2), 4, gs * 8), c: okCss(m.c, "#ffffff"), fl, dur, t0: performance.now(), n: str(m.n, 24), tn: str(m.tn, 24) };
   if (!atkVisible(a)) return;
   S.atks.push(a);
   if (S.atks.length > 24) S.atks.shift();
@@ -7234,6 +7239,7 @@ function addAtk(m) {
   atkSfx(a);
 }
 function atkSfx(a) {
+  if (a.sp) return spellSfx(a);
   try {
     if (!SND.on || !SND.ctx || !SND.master) return;
     const cm = viewCenter(), d = Math.hypot(a.tx - cm.x, a.ty - cm.y) / a.gs, g = Math.pow(Math.max(0, 1 - d / 18), 1.5);
@@ -7296,6 +7302,634 @@ function atkSfx(a) {
   }
 }
 const easeO = (t) => 1 - Math.pow(1 - t, 3);
+const SPELL = {
+  fireball: { n: "Bola de fuego", ic: "\u{1F525}", col: "#ff8a2a", area: 2, fl: 1, dur: 1200 },
+  lightning: { n: "Rayo", ic: "\u26A1", col: "#bfe4ff", area: 0, dur: 1e3 },
+  ice: { n: "Hielo", ic: "\u2744\uFE0F", col: "#9fe6ff", area: 2, fl: 1, dur: 1400 },
+  heal: { n: "Curaci\xF3n", ic: "\u{1F49A}", col: "#7dff9a", area: 0, self: 1, dur: 1800 },
+  shield: { n: "Escudo m\xE1gico", ic: "\u{1F6E1}\uFE0F", col: "#8fb8ff", area: 0, self: 1, dur: 1900 },
+  missiles: { n: "Misiles m\xE1gicos", ic: "\u2604\uFE0F", col: "#c58bff", area: 0, dur: 1400 },
+  beam: { n: "Rayo arcano", ic: "\u{1F31F}", col: "#ff6bd6", area: 0, dur: 1200 },
+  poison: { n: "Nube venenosa", ic: "\u2620\uFE0F", col: "#7ee05a", area: 2, fl: 1, fs: 12, dur: 2e3 },
+  teleport: { n: "Teletransporte", ic: "\u{1F300}", col: "#b27bff", area: 0, dur: 1700 },
+  divine: { n: "Luz divina", ic: "\u2600\uFE0F", col: "#ffe8a0", area: 1, dur: 1700 }
+};
+const atkDef = (k) => ATK[k] || SPELL[k] || ATK.cut;
+const ADD = /* @__PURE__ */ new Set(["fireball", "lightning", "missiles", "beam", "heal", "teleport", "divine"]);
+function mulb(s) {
+  return () => {
+    s |= 0;
+    s = s + 1831565813 | 0;
+    let t = Math.imul(s ^ s >>> 15, 1 | s);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function drawSpell(c, z, now, a) {
+  const age = now - a.t0, gs = a.gs, lite = typeof LITE !== "undefined" && LITE, ph = clamp(age / a.dur, 0, 1);
+  const ft = item(a.fk), tt = item(a.tk);
+  const F = { x: ft ? num(ft.d.x, a.fx) : a.fx, y: ft ? num(ft.d.y, a.fy) : a.fy }, T = { x: tt ? num(tt.d.x, a.tx) : a.tx, y: tt ? num(tt.d.y, a.ty) : a.ty };
+  const dx = T.x - F.x, dy = T.y - F.y, L2 = Math.hypot(dx, dy) || 1, ux = dx / L2, uy = dy / L2, nx = -uy, ny = ux;
+  const orb = (x, y, r, rgb, al) => {
+    if (al <= 0.01 || r <= 0) return;
+    if (lite) {
+      c.fillStyle = "rgba(" + rgb + "," + al * 0.6 + ")";
+      c.beginPath();
+      c.arc(x, y, r, 0, 7);
+      c.fill();
+      return;
+    }
+    const g = c.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, "rgba(255,255,255," + al + ")");
+    g.addColorStop(0.35, "rgba(" + rgb + "," + al * 0.9 + ")");
+    g.addColorStop(1, "rgba(" + rgb + ",0)");
+    const add = ADD.has(a.k);
+    if (add) c.globalCompositeOperation = "lighter";
+    c.fillStyle = g;
+    c.beginPath();
+    c.arc(x, y, r, 0, 7);
+    c.fill();
+    if (add) c.globalCompositeOperation = "source-over";
+  };
+  const spark = (x, y, s, col, al) => {
+    if (al <= 0.01) return;
+    c.fillStyle = rgba(col, al);
+    c.beginPath();
+    c.moveTo(x, y - s * 2);
+    c.lineTo(x + s * 0.7, y);
+    c.lineTo(x, y + s * 2);
+    c.lineTo(x - s * 0.7, y);
+    c.closePath();
+    c.fill();
+    c.beginPath();
+    c.moveTo(x - s * 2, y);
+    c.lineTo(x, y + s * 0.7);
+    c.lineTo(x + s * 2, y);
+    c.lineTo(x, y - s * 0.7);
+    c.closePath();
+    c.fill();
+  };
+  const ring = (x, y, r, col, al, lw) => {
+    if (al <= 0.01 || r <= 0) return;
+    c.strokeStyle = rgba(col, al);
+    c.lineWidth = lw / z;
+    c.beginPath();
+    c.arc(x, y, r, 0, 7);
+    c.stroke();
+  };
+  const kite = (x, y, len, an, w, fill, edge, al) => {
+    const ca = Math.cos(an), sa = Math.sin(an);
+    c.beginPath();
+    c.moveTo(x + ca * len, y + sa * len);
+    c.lineTo(x - sa * w + ca * len * 0.25, y + ca * w + sa * len * 0.25);
+    c.lineTo(x - ca * len * 0.35, y - sa * len * 0.35);
+    c.lineTo(x + sa * w + ca * len * 0.25, y - ca * w + sa * len * 0.25);
+    c.closePath();
+    c.fillStyle = rgba(fill, al);
+    c.fill();
+    c.strokeStyle = rgba(edge, al);
+    c.lineWidth = 1.4 / z;
+    c.stroke();
+  };
+  c.save();
+  c.lineCap = "round";
+  c.lineJoin = "round";
+  switch (a.k) {
+    case "fireball": {
+      const fl = a.fl, R0 = Math.max(a.rc * gs, gs * 0.6);
+      if (age < fl) {
+        const e = age / fl, P = { x: F.x + dx * e, y: F.y + dy * e }, n = lite ? 6 : 12;
+        for (let i = n; i > 0; i--) {
+          const u = i / n, ee = Math.max(0, e - u * 0.2);
+          orb(F.x + dx * ee + Math.sin(age / 50 + i) * gs * 0.05, F.y + dy * ee + Math.cos(age / 45 + i) * gs * 0.05, gs * 0.22 * (1 - u * 0.7), "255,110,30", (1 - u) * 0.75);
+        }
+        orb(P.x, P.y, gs * 0.34, "255,170,60", 1);
+        c.fillStyle = "#fff6d0";
+        c.beginPath();
+        c.arc(P.x, P.y, gs * 0.08, 0, 7);
+        c.fill();
+        if (age < 220) ring(F.x, F.y, gs * (0.2 + 0.6 * age / 220), "#ffb060", 1 - age / 220, 3);
+      } else {
+        const q = clamp((age - fl) / (a.dur - fl), 0, 1), g = easeO(Math.min(1, q * 2.2)), al = Math.pow(1 - q, 1.3);
+        c.fillStyle = rgba("#1a0f0a", 0.32 * Math.min(1, q * 3) * (1 - q * 0.75));
+        c.beginPath();
+        c.arc(T.x, T.y, R0 * 0.92, 0, 7);
+        c.fill();
+        orb(T.x, T.y, R0 * (0.35 + 0.8 * g), "255,100,20", al);
+        orb(T.x, T.y, R0 * (0.2 + 0.5 * g), "255,220,120", al * 0.9);
+        ring(T.x, T.y, R0 * (0.2 + 1.05 * easeO(q)), "#ffd9a0", (1 - q) * 0.85, 2 + 5 * (1 - q));
+        const n = lite ? 8 : 16;
+        for (let i = 0; i < n; i++) {
+          const an = i * 2.399, d = R0 * (0.25 + 0.95 * easeO(q)) * (0.6 + 0.4 * (i * 7 % 5) / 5);
+          spark(T.x + Math.cos(an) * d, T.y + Math.sin(an) * d, gs * 0.04 * (1 - q), q < 0.5 ? "#ffd060" : "#ff6a30", 1 - q);
+        }
+        if (q > 0.35) {
+          const m = lite ? 3 : 6;
+          for (let i = 0; i < m; i++) {
+            const an = i * 1.05 + 1, d = R0 * 0.5 * q;
+            c.fillStyle = rgba("#2b211c", (q - 0.35) * 0.45 * (1 - q));
+            c.beginPath();
+            c.arc(T.x + Math.cos(an) * d, T.y + Math.sin(an) * d - q * gs * 0.4, R0 * 0.28 * q, 0, 7);
+            c.fill();
+          }
+        }
+      }
+      break;
+    }
+    case "lightning": {
+      const on = age < 130 || age >= 190 && age < 270 || age >= 330 && age < 430 || age >= 520 && age < 580;
+      const bolt = (sx, sy, ex, ey, seed, wd, al, jit) => {
+        const r = mulb(seed), l = Math.hypot(ex - sx, ey - sy) || 1, px = -(ey - sy) / l, py = (ex - sx) / l, n = Math.max(5, Math.round(l / (gs * 0.28)));
+        c.beginPath();
+        c.moveTo(sx, sy);
+        for (let i = 1; i < n; i++) {
+          const u = i / n, o = (r() - 0.5) * 2 * gs * jit * Math.sin(Math.PI * u);
+          c.lineTo(sx + (ex - sx) * u + px * o, sy + (ey - sy) * u + py * o);
+        }
+        c.lineTo(ex, ey);
+        if (!lite) {
+          c.strokeStyle = rgba("#5fa8ff", 0.3 * al);
+          c.lineWidth = gs * wd * 2.6;
+          c.stroke();
+        }
+        c.strokeStyle = rgba("#bfe4ff", 0.85 * al);
+        c.lineWidth = gs * wd * 1.1;
+        c.stroke();
+        c.strokeStyle = rgba("#ffffff", al);
+        c.lineWidth = Math.max(1.5 / z, gs * wd * 0.4);
+        c.stroke();
+      };
+      if (on) {
+        const sd = Math.floor(a.t0) % 997 + Math.floor(age / 55) * 131;
+        bolt(F.x, F.y - gs * 0.02, T.x, T.y, sd, 0.09, 1, 0.34);
+        if (!lite) {
+          const r = mulb(sd + 7);
+          for (let b = 0; b < 2; b++) {
+            const u = 0.3 + 0.4 * r(), bx = F.x + dx * u, by = F.y + dy * u, ang = Math.atan2(dy, dx) + (b ? 1 : -1) * (0.5 + 0.4 * r());
+            bolt(bx, by, bx + Math.cos(ang) * L2 * 0.22, by + Math.sin(ang) * L2 * 0.22, sd + b + 3, 0.045, 0.8, 0.2);
+          }
+        }
+      }
+      if (age < 560) {
+        const q = age / 560;
+        orb(T.x, T.y, gs * (0.55 + 0.5 * (1 - q)), "170,210,255", (1 - q) * 0.95);
+        ring(T.x, T.y, a.tr * (0.4 + 1 * easeO(q)), "#dff0ff", (1 - q) * 0.9, 3);
+        const n = lite ? 5 : 9;
+        for (let i = 0; i < n; i++) {
+          const an = i * (Math.PI * 2 / n) + a.t0 % 5, r0 = a.tr * (0.3 + 0.6 * q), r1 = r0 + gs * 0.4 * (1 - q);
+          c.strokeStyle = rgba("#ffffff", (1 - q) * 0.9);
+          c.lineWidth = 2 / z;
+          c.beginPath();
+          c.moveTo(T.x + Math.cos(an) * r0, T.y + Math.sin(an) * r0);
+          c.lineTo(T.x + Math.cos(an) * r1, T.y + Math.sin(an) * r1);
+          c.stroke();
+        }
+      }
+      if (age < 200) orb(F.x, F.y, gs * 0.4, "170,210,255", 1 - age / 200);
+      break;
+    }
+    case "ice": {
+      const fl = a.fl, R0 = Math.max(a.rc * gs, gs * 0.6);
+      if (age < fl) {
+        const e = age / fl, P = { x: F.x + dx * e, y: F.y + dy * e }, an = Math.atan2(dy, dx), n = lite ? 4 : 9;
+        for (let i = n; i > 0; i--) {
+          const u = i / n, ee = Math.max(0, e - u * 0.18);
+          spark(F.x + dx * ee + Math.sin(i * 3 + age / 60) * gs * 0.06, F.y + dy * ee + Math.cos(i * 2 + age / 70) * gs * 0.06, gs * 0.04 * (1 - u), "#e8fbff", (1 - u) * 0.8);
+        }
+        orb(P.x, P.y, gs * 0.3, "140,220,255", 0.7);
+        kite(P.x, P.y, gs * 0.34, an, gs * 0.1, "#b8ecff", "#ffffff", 1);
+      } else {
+        const q = clamp((age - fl) / (a.dur - fl), 0, 1), g = easeO(Math.min(1, q * 3.2)), fa = q > 0.62 ? (1 - q) / 0.38 : 1;
+        c.fillStyle = rgba("#cfefff", 0.22 * fa);
+        c.beginPath();
+        c.arc(T.x, T.y, R0 * g, 0, 7);
+        c.fill();
+        ring(T.x, T.y, R0 * g, "#e8fbff", 0.7 * fa, 2.5);
+        orb(T.x, T.y, R0 * 0.7, "160,225,255", 0.55 * Math.max(0, 1 - q * 1.6));
+        const n = lite ? 8 : 14;
+        for (let i = 0; i < n; i++) {
+          const an = i * (Math.PI * 2 / n) + i % 2 * 0.09, len = R0 * (0.45 + 0.5 * (i * 5 % 7) / 7) * g;
+          kite(T.x + Math.cos(an) * len * 0.38, T.y + Math.sin(an) * len * 0.38, len * 0.62, an, gs * 0.1, "#b8ecff", "#ffffff", 0.9 * fa);
+        }
+        if (!lite) for (let i = 0; i < n; i++) {
+          const an = i * (Math.PI * 2 / n) + Math.PI / n, len = R0 * (0.28 + 0.25 * (i * 3 % 5) / 5) * g;
+          kite(T.x + Math.cos(an) * len * 0.3, T.y + Math.sin(an) * len * 0.3, len * 0.7, an, gs * 0.07, "#d9f6ff", "#ffffff", 0.8 * fa);
+        }
+        for (let i = 0; i < (lite ? 4 : 8); i++) {
+          const an = i * 2.4, d = R0 * (0.2 + 0.7 * (i * 5 % 7) / 7);
+          spark(T.x + Math.cos(an) * d, T.y + Math.sin(an) * d - q * gs * 0.5, gs * 0.04, "#ffffff", Math.sin(Math.PI * clamp(q * 1.3 - i * 0.04, 0, 1)));
+        }
+      }
+      break;
+    }
+    case "heal": {
+      const rr = a.tr;
+      if (a.fk !== a.tk && age < 600) {
+        for (let i = 0; i < 6; i++) {
+          const u = (age / 600 + i / 6) % 1;
+          orb(F.x + dx * u, F.y + dy * u, gs * 0.12, "140,255,170", 0.8 * (1 - ph));
+        }
+      }
+      orb(T.x, T.y, rr * (1.15 + 0.2 * Math.sin(age / 120)), "110,255,150", 0.4 * Math.sin(Math.PI * Math.min(1, ph * 1.15)));
+      for (let j = 0; j < 2; j++) {
+        const q = (age - j * 260) / 950;
+        if (q >= 0 && q <= 1) ring(T.x, T.y, rr * (0.5 + 0.95 * q), "#8dffb0", (1 - q) * 0.85, 3.2 - 2 * q);
+      }
+      const n = lite ? 6 : 12;
+      for (let i = 0; i < n; i++) {
+        const an = i * 2.4, rad = rr * (0.3 + 0.65 * (i * 3 % 5) / 5), up = (age / 1100 + i * 0.37) % 1;
+        spark(T.x + Math.cos(an) * rad, T.y + Math.sin(an) * rad * 0.8 - up * gs * 0.9, gs * 0.05, i % 3 ? "#9dffb8" : "#fff2a0", Math.sin(Math.PI * up) * (1 - ph * 0.5));
+      }
+      const e = easeO(Math.min(1, ph * 2.2)), cy = T.y - rr * 0.2 - gs * 0.45 * e, sz = gs * 0.2 * (0.6 + 0.4 * e), al = Math.min(1, e * 1.5) * (1 - Math.max(0, (ph - 0.65) / 0.35));
+      if (al > 0.02) {
+        c.strokeStyle = rgba("#7dff9a", al * 0.6);
+        c.lineWidth = sz * 0.9;
+        c.beginPath();
+        c.moveTo(T.x - sz, cy);
+        c.lineTo(T.x + sz, cy);
+        c.moveTo(T.x, cy - sz);
+        c.lineTo(T.x, cy + sz);
+        c.stroke();
+        c.strokeStyle = rgba("#ffffff", al);
+        c.lineWidth = sz * 0.4;
+        c.beginPath();
+        c.moveTo(T.x - sz, cy);
+        c.lineTo(T.x + sz, cy);
+        c.moveTo(T.x, cy - sz);
+        c.lineTo(T.x, cy + sz);
+        c.stroke();
+      }
+      break;
+    }
+    case "shield": {
+      const rr = a.tr * 1.3, pu = 1 + 0.04 * Math.sin(age / 90), al = ph < 0.1 ? ph / 0.1 : ph > 0.75 ? (1 - ph) / 0.25 : 1, R = rr * pu;
+      if (!lite) {
+        const g = c.createRadialGradient(T.x, T.y, R * 0.2, T.x, T.y, R);
+        g.addColorStop(0, "rgba(120,170,255," + 0.04 * al + ")");
+        g.addColorStop(0.75, "rgba(120,170,255," + 0.18 * al + ")");
+        g.addColorStop(1, "rgba(200,225,255," + 0.55 * al + ")");
+        c.fillStyle = g;
+      } else c.fillStyle = "rgba(140,185,255," + 0.22 * al + ")";
+      c.beginPath();
+      c.arc(T.x, T.y, R, 0, 7);
+      c.fill();
+      ring(T.x, T.y, R, "#dbe9ff", 0.9 * al, 3);
+      for (const [rad, rot, alp] of [[R * 0.97, age / 1400, 0.9], [R * 0.76, -age / 1e3, 0.5]]) {
+        c.strokeStyle = rgba("#cfe2ff", alp * al);
+        c.lineWidth = 2.4 / z;
+        c.beginPath();
+        for (let i = 0; i <= 6; i++) {
+          const an = rot + i * Math.PI / 3;
+          const x = T.x + Math.cos(an) * rad, y = T.y + Math.sin(an) * rad;
+          if (i) c.lineTo(x, y);
+          else c.moveTo(x, y);
+        }
+        c.stroke();
+      }
+      if (ph < 0.2) {
+        const q = ph / 0.2;
+        ring(T.x, T.y, rr * (1 + 0.9 * q), "#ffffff", (1 - q) * 0.9, 4);
+      }
+      for (let i = 0; i < 3; i++) {
+        const an = age / 500 + i * 2.094;
+        spark(T.x + Math.cos(an) * R, T.y + Math.sin(an) * R, gs * 0.05, "#ffffff", 0.9 * al);
+      }
+      break;
+    }
+    case "missiles": {
+      const N = lite ? 3 : 5, FL = 480;
+      for (let i = 0; i < N; i++) {
+        const dl = i * 95, r = mulb(a.t0 % 991 + i * 17), jx = (r() - 0.5) * a.tr * 0.5, jy = (r() - 0.5) * a.tr * 0.5, side = (i % 2 ? 1 : -1) * (0.2 + 0.13 * i), cx2 = F.x + dx * 0.5 + nx * L2 * side, cy = F.y + dy * 0.5 + ny * L2 * side, ex = T.x + jx, ey = T.y + jy;
+        const pt = (t2) => {
+          const u = 1 - t2;
+          return { x: u * u * F.x + 2 * u * t2 * cx2 + t2 * t2 * ex, y: u * u * F.y + 2 * u * t2 * cy + t2 * t2 * ey };
+        };
+        const t = clamp((age - dl) / FL, 0, 1);
+        if (age < dl && age > dl - 120) orb(F.x, F.y, gs * 0.22, "210,150,255", (120 - (dl - age)) / 120);
+        if (age >= dl && t < 1) {
+          const n = lite ? 5 : 9;
+          for (let k = n; k > 0; k--) {
+            const u = k / n, p = pt(Math.max(0, t - u * 0.22));
+            orb(p.x, p.y, gs * 0.09 * (1 - u * 0.8), "200,130,255", (1 - u) * 0.8);
+          }
+          const P = pt(t);
+          orb(P.x, P.y, gs * 0.2, "225,175,255", 1);
+          c.fillStyle = "#ffffff";
+          c.beginPath();
+          c.arc(P.x, P.y, gs * 0.04, 0, 7);
+          c.fill();
+        }
+        const q = (age - dl - FL) / 320;
+        if (q >= 0 && q <= 1) {
+          ring(ex, ey, a.tr * (0.25 + 0.6 * q), "#e3c4ff", (1 - q) * 0.95, 2.6);
+          orb(ex, ey, gs * 0.32 * (1 - q * 0.4), "200,130,255", (1 - q) * 0.9);
+        }
+      }
+      break;
+    }
+    case "beam": {
+      if (ph < 0.22) {
+        const q = ph / 0.22, n = lite ? 6 : 10;
+        for (let i = 0; i < n; i++) {
+          const an = i * (Math.PI * 2 / n) + age / 200, r = gs * (0.9 * (1 - q) + 0.12);
+          orb(F.x + Math.cos(an) * r, F.y + Math.sin(an) * r, gs * 0.08, "255,120,220", q);
+        }
+        orb(F.x, F.y, gs * (0.15 + 0.25 * q), "255,160,230", q * 0.85);
+      } else {
+        const q = (ph - 0.22) / 0.78, env = q < 0.12 ? q / 0.12 : q > 0.8 ? (1 - q) / 0.2 : 1, w = gs * (0.16 + 0.04 * Math.sin(age / 40)) * env;
+        c.strokeStyle = rgba("#ff4fcf", 0.28 * env);
+        c.lineWidth = w * 3.2;
+        c.beginPath();
+        c.moveTo(F.x, F.y);
+        c.lineTo(T.x, T.y);
+        c.stroke();
+        c.strokeStyle = rgba("#ff8fe6", 0.7 * env);
+        c.lineWidth = w * 1.6;
+        c.beginPath();
+        c.moveTo(F.x, F.y);
+        c.lineTo(T.x, T.y);
+        c.stroke();
+        c.strokeStyle = rgba("#ffffff", env);
+        c.lineWidth = Math.max(1.5 / z, w * 0.7);
+        c.beginPath();
+        c.moveTo(F.x, F.y);
+        c.lineTo(T.x, T.y);
+        c.stroke();
+        if (!lite) {
+          c.strokeStyle = rgba("#7ff0ff", 0.6 * env);
+          c.lineWidth = 2.5 / z;
+          c.beginPath();
+          const n2 = Math.max(8, Math.round(L2 / (gs * 0.2)));
+          for (let i = 0; i <= n2; i++) {
+            const u = i / n2, o = Math.sin(u * 18 - age / 45) * gs * 0.07 * Math.sin(Math.PI * u);
+            const x = F.x + dx * u + nx * o, y = F.y + dy * u + ny * o;
+            if (i) c.lineTo(x, y);
+            else c.moveTo(x, y);
+          }
+          c.stroke();
+        }
+        orb(F.x, F.y, gs * 0.32, "255,120,230", env);
+        orb(T.x, T.y, gs * 0.6 * (1 + 0.2 * Math.sin(age / 60)), "255,150,235", env);
+        const n = lite ? 5 : 8;
+        for (let i = 0; i < n; i++) {
+          const an = i * (Math.PI * 2 / n) + age / 300, r0 = a.tr * 0.5, r1 = r0 + gs * 0.35;
+          c.strokeStyle = rgba("#ffd0f5", env * 0.8);
+          c.lineWidth = 2 / z;
+          c.beginPath();
+          c.moveTo(T.x + Math.cos(an) * r0, T.y + Math.sin(an) * r0);
+          c.lineTo(T.x + Math.cos(an) * r1, T.y + Math.sin(an) * r1);
+          c.stroke();
+        }
+      }
+      break;
+    }
+    case "poison": {
+      const fl = a.fl, R0 = Math.max(a.rc * gs, gs * 0.8);
+      if (age < fl) {
+        const e = age / fl, P = { x: F.x + dx * e, y: F.y + dy * e - Math.sin(Math.PI * e) * gs * 0.9 };
+        c.fillStyle = "rgba(0,0,0,.25)";
+        c.beginPath();
+        c.ellipse(F.x + dx * e, F.y + dy * e, gs * 0.12, gs * 0.07, 0, 0, 7);
+        c.fill();
+        orb(P.x, P.y, gs * 0.25, "120,230,80", 0.6);
+        c.fillStyle = "#5bbf3a";
+        c.beginPath();
+        c.arc(P.x, P.y, gs * 0.1, 0, 7);
+        c.fill();
+        c.fillStyle = "rgba(255,255,255,.7)";
+        c.beginPath();
+        c.arc(P.x - gs * 0.03, P.y - gs * 0.03, gs * 0.025, 0, 7);
+        c.fill();
+      } else {
+        const q = clamp((age - fl) / (a.dur - fl), 0, 1), gr = easeO(Math.min(1, q * 4)), fi = Math.min(1, q * 5), fo = q > 0.7 ? (1 - q) / 0.3 : 1, r = mulb(777);
+        c.strokeStyle = rgba("#7ee05a", 0.3 * fo);
+        c.lineWidth = 2 / z;
+        c.setLineDash([6 / z, 5 / z]);
+        c.beginPath();
+        c.arc(T.x, T.y, R0 * gr, 0, 7);
+        c.stroke();
+        c.setLineDash([]);
+        const n = lite ? 8 : 16, cols = ["#6fd14a", "#9be86a", "#3f9a2d"];
+        for (let i = 0; i < n; i++) {
+          const an = r() * 6.283, rad = R0 * Math.sqrt(r()) * 0.78 * gr, br = R0 * (0.26 + r() * 0.22) * (0.7 + 0.3 * gr), aa = (0.16 + 0.1 * r()) * fi * fo;
+          c.fillStyle = rgba(cols[i % 3], aa);
+          c.beginPath();
+          c.arc(T.x + Math.cos(an) * rad + Math.sin(age / 700 + i) * gs * 0.1, T.y + Math.sin(an) * rad + Math.cos(age / 800 + i) * gs * 0.1, br, 0, 7);
+          c.fill();
+        }
+        const m = lite ? 4 : 9;
+        for (let i = 0; i < m; i++) {
+          const an = i * 2.1, rad = R0 * (0.15 + 0.6 * (i * 5 % 7) / 7), up = (age / 1e3 + i * 0.31) % 1;
+          c.strokeStyle = rgba("#d6ffb0", 0.7 * fo * (1 - up));
+          c.lineWidth = 1.4 / z;
+          c.beginPath();
+          c.arc(T.x + Math.cos(an) * rad, T.y + Math.sin(an) * rad - up * gs * 0.5, gs * (0.03 + 0.025 * (i * 3 % 4) / 4), 0, 7);
+          c.stroke();
+        }
+      }
+      break;
+    }
+    case "teleport": {
+      const rr = Math.max(a.tr, gs * 0.5) * 1.3;
+      const swirl = (x, y, q, dir) => {
+        if (q <= 0.02) return;
+        const R = rr * q, arms = 3;
+        orb(x, y, R * 1.1, "180,120,255", 0.5 * q);
+        for (let m = 0; m < arms; m++) {
+          c.beginPath();
+          const steps = lite ? 10 : 18;
+          for (let i = 0; i <= steps; i++) {
+            const u = i / steps, an = m * Math.PI * 2 / arms + u * 4.6 * dir + age / 140 * dir, rd = R * u;
+            const px = x + Math.cos(an) * rd, py = y + Math.sin(an) * rd;
+            if (i) c.lineTo(px, py);
+            else c.moveTo(px, py);
+          }
+          if (!lite) {
+            c.strokeStyle = rgba("#a66bff", 0.35 * q);
+            c.lineWidth = gs * 0.12;
+            c.stroke();
+          }
+          c.strokeStyle = rgba("#f0e2ff", 0.9 * q);
+          c.lineWidth = Math.max(2 / z, gs * 0.04);
+          c.stroke();
+        }
+        ring(x, y, R, "#d9b8ff", 0.8 * q, 2.4);
+      };
+      const q1 = ph < 0.08 ? ph / 0.08 : ph < 0.5 ? 1 - (ph - 0.08) / 0.42 : 0;
+      swirl(F.x, F.y, q1, 1);
+      if (ph >= 0.35) {
+        const u = (ph - 0.35) / 0.65, q2 = u < 0.35 ? u / 0.35 : 1 - (u - 0.35) / 0.65;
+        swirl(T.x, T.y, q2, -1);
+        if (u < 0.45) {
+          const q = u / 0.45;
+          ring(T.x, T.y, rr * (0.6 + 1.2 * q), "#ffffff", (1 - q) * 0.85, 3.4);
+        }
+        const n = lite ? 6 : 10;
+        for (let i = 0; i < n; i++) {
+          const an = i * (Math.PI * 2 / n) + 0.4, d = rr * (0.3 + 1.1 * easeO(u)), al = Math.sin(Math.PI * u);
+          spark(T.x + Math.cos(an) * d, T.y + Math.sin(an) * d, gs * 0.05, "#e3c4ff", al);
+        }
+      }
+      if (L2 > gs * 0.8) {
+        c.strokeStyle = rgba("#c9a2ff", 0.3 * Math.sin(Math.PI * ph));
+        c.lineWidth = 2 / z;
+        c.setLineDash([4 / z, 8 / z]);
+        c.beginPath();
+        c.moveTo(F.x, F.y);
+        c.lineTo(T.x, T.y);
+        c.stroke();
+        c.setLineDash([]);
+      }
+      break;
+    }
+    case "divine": {
+      const R0 = Math.max(a.rc * gs, gs * 0.7), env = ph < 0.2 ? ph / 0.2 : ph > 0.7 ? (1 - ph) / 0.3 : 1, g = easeO(Math.min(1, ph * 4));
+      orb(T.x, T.y, R0 * (1.05 + 0.1 * Math.sin(age / 80)), "255,226,140", env * 0.5);
+      orb(T.x, T.y, R0 * 0.5, "255,255,255", env * 0.6);
+      ring(T.x, T.y, R0 * g, "#ffe6a0", 0.9 * env, 3);
+      ring(T.x, T.y, R0 * g * 0.72, "#fff4c8", 0.6 * env, 2);
+      c.strokeStyle = rgba("#fff0b0", 0.7 * env);
+      c.lineWidth = 2 / z;
+      c.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const an = age / 700 + i * Math.PI / 4;
+        c.moveTo(T.x + Math.cos(an) * R0 * g * 0.72, T.y + Math.sin(an) * R0 * g * 0.72);
+        c.lineTo(T.x + Math.cos(an) * R0 * g, T.y + Math.sin(an) * R0 * g);
+      }
+      c.stroke();
+      if (!lite) c.globalCompositeOperation = "lighter";
+      const n = lite ? 8 : 14;
+      c.fillStyle = rgba("#fff4c0", 0.16 * env);
+      for (let i = 0; i < n; i++) {
+        const an = i * (Math.PI * 2 / n) + age / 900, len = R0 * (1 + 0.5 * Math.sin(age / 120 + i)), w = 0.07;
+        c.beginPath();
+        c.moveTo(T.x, T.y);
+        c.lineTo(T.x + Math.cos(an - w) * len, T.y + Math.sin(an - w) * len);
+        c.lineTo(T.x + Math.cos(an + w) * len, T.y + Math.sin(an + w) * len);
+        c.closePath();
+        c.fill();
+      }
+      c.globalCompositeOperation = "source-over";
+      for (let i = 0; i < (lite ? 5 : 10); i++) {
+        const an = i * 2.4, rad = R0 * (0.2 + 0.7 * (i * 5 % 7) / 7), up = (age / 1200 + i * 0.29) % 1;
+        spark(T.x + Math.cos(an) * rad, T.y + Math.sin(an) * rad - up * gs * 1.1, gs * 0.05, "#fff2a0", Math.sin(Math.PI * up) * env);
+      }
+      break;
+    }
+  }
+  c.restore();
+}
+function spellSfx(a) {
+  try {
+    if (!SND.on || !SND.ctx || !SND.master) return;
+    const cm = viewCenter(), d = Math.hypot(a.tx - cm.x, a.ty - cm.y) / a.gs, g = Math.pow(Math.max(0, 1 - d / 20), 1.5);
+    if (g < 0.03) return;
+    const ctx = SND.ctx, sr = 22050, len = Math.floor(sr * (a.dur / 1e3 + 0.3)), buf = ctx.createBuffer(1, len, sr), o = buf.getChannelData(0), S_ = (x) => Math.floor(sr * x / 1e3);
+    const nz = () => Math.random() * 2 - 1;
+    const tone = (st, f0, f1, L2, amp, dec, sq) => {
+      let ph = 0;
+      for (let j = 0; j < L2; j++) {
+        const t = j / L2, f = f0 + (f1 - f0) * t;
+        ph += 2 * Math.PI * f / sr;
+        const v = Math.sin(ph) + (sq ? 0.4 * Math.sin(2 * ph) + 0.25 * Math.sin(3 * ph) : 0);
+        if (st + j >= 0 && st + j < len) o[st + j] += amp * v * Math.exp(-j / (sr * dec)) * Math.min(1, j / 60);
+      }
+    };
+    const noise = (st, L2, amp, dec, lp) => {
+      let y = 0;
+      for (let j = 0; j < L2; j++) {
+        y += (nz() - y) * lp;
+        if (st + j < len) o[st + j] += amp * y * Math.exp(-j / (sr * dec)) * Math.min(1, j / 40);
+      }
+    };
+    const thump = (st, amp) => {
+      for (let j = 0; j < sr * 0.25; j++) if (st + j < len) o[st + j] += amp * (Math.sin(2 * Math.PI * (80 - 50 * j / (sr * 0.25)) * j / sr) * 0.9) * Math.exp(-j / (sr * 0.07));
+    };
+    const F = S_(a.fl || 0);
+    switch (a.k) {
+      case "fireball":
+        noise(0, F, 0.35, 0.6, 0.18);
+        tone(0, 200, 520, F, 0.15, 0.5, 1);
+        thump(F, 0.95);
+        noise(F, S_(900), 0.9, 0.32, 0.09);
+        for (let k = 0; k < 8; k++) noise(F + S_(80 + Math.random() * 700), S_(25), 0.35, 0.01, 0.5);
+        break;
+      case "lightning":
+        noise(0, S_(160), 1, 0.05, 0.7);
+        thump(S_(10), 0.8);
+        for (const t of [130, 230, 380]) noise(S_(t), S_(70), 0.5, 0.03, 0.6);
+        noise(S_(120), S_(900), 0.45, 0.4, 0.05);
+        break;
+      case "ice":
+        tone(0, 1500, 2600, F, 0.12, 0.4);
+        noise(0, F, 0.12, 0.3, 0.6);
+        for (let k = 0; k < 6; k++) tone(F + S_(k * 55), 2e3 + Math.random() * 2400, 2e3 + Math.random() * 2400, S_(260), 0.2, 0.09);
+        noise(F, S_(120), 0.4, 0.04, 0.55);
+        break;
+      case "heal":
+        [523, 659, 784, 1047, 1319].forEach((f, i) => {
+          tone(S_(i * 110), f, f, S_(700), 0.2, 0.3);
+          tone(S_(i * 110), f * 2, f * 2, S_(500), 0.06, 0.2);
+        });
+        break;
+      case "shield":
+        tone(0, 300, 720, S_(380), 0.25, 0.5);
+        tone(S_(80), 220, 220, S_(1300), 0.12, 0.7, 1);
+        tone(0, 1250, 1250, S_(500), 0.15, 0.2);
+        noise(S_(60), S_(300), 0.1, 0.2, 0.25);
+        break;
+      case "missiles":
+        for (let i = 0; i < 5; i++) {
+          tone(S_(i * 95), 1800, 600, S_(140), 0.22, 0.07);
+          tone(S_(i * 95 + 480), 900, 500, S_(120), 0.18, 0.05);
+          noise(S_(i * 95 + 480), S_(60), 0.2, 0.02, 0.5);
+        }
+        break;
+      case "beam":
+        tone(0, 150, 900, S_(260), 0.2, 0.5);
+        for (let j = S_(260); j < S_(1050); j++) {
+          const t = j / sr, f = 110 + 8 * Math.sin(t * 40);
+          o[j] += (0.2 * Math.sin(2 * Math.PI * f * t) + 0.1 * Math.sin(2 * Math.PI * f * 2.01 * t) + 0.06 * Math.sin(2 * Math.PI * f * 3.02 * t)) * (Math.min(1, (j - S_(260)) / 400) * Math.min(1, (S_(1050) - j) / 2e3));
+        }
+        noise(S_(260), S_(790), 0.12, 5, 0.3);
+        break;
+      case "poison":
+        noise(0, F, 0.1, 0.5, 0.2);
+        tone(0, 500, 260, F, 0.12, 0.4);
+        noise(F, S_(300), 0.3, 0.1, 0.2);
+        for (let k = 0; k < 14; k++) {
+          const t = F + S_(80 + Math.random() * 1500), f = 180 + Math.random() * 320;
+          tone(t, f, f * 2, S_(90), 0.22, 0.05);
+        }
+        noise(F, S_(1500), 0.08, 2, 0.5);
+        break;
+      case "teleport":
+        tone(0, 1300, 180, S_(700), 0.22, 0.8);
+        noise(0, S_(700), 0.12, 0.5, 0.3);
+        tone(S_(600), 180, 1500, S_(800), 0.2, 0.8);
+        for (let k = 0; k < 5; k++) tone(S_(750 + k * 60), 2400 + Math.random() * 1800, 2400, S_(250), 0.1, 0.1);
+        break;
+      case "divine":
+        for (const f of [440, 554, 659, 880, 1108]) {
+          tone(0, f, f, S_(1500), 0.11, 0.9);
+          tone(S_(40), f * 2.003, f * 2.003, S_(1e3), 0.04, 0.7);
+        }
+        tone(S_(60), 2400, 2400, S_(900), 0.05, 0.5);
+        noise(0, S_(300), 0.08, 0.3, 0.2);
+        break;
+    }
+    let mx = 0;
+    for (let i = 0; i < len; i++) mx = Math.max(mx, Math.abs(o[i]));
+    if (mx > 1) for (let i = 0; i < len; i++) o[i] /= mx;
+    const src = ctx.createBufferSource(), gn = ctx.createGain();
+    src.buffer = buf;
+    gn.gain.value = g * 0.85;
+    src.connect(gn);
+    gn.connect(SND.master);
+    src.start();
+  } catch (e) {
+  }
+}
 function atkAng(a) {
   return Math.round(Math.atan2(a.ty - a.fy, a.tx - a.fx) / (Math.PI / 4)) * (Math.PI / 4);
 }
@@ -7303,6 +7937,10 @@ function drawAtks(c, z, now) {
   S.atks = S.atks.filter((a) => now - a.t0 < a.dur);
   const lite = typeof LITE !== "undefined" && LITE;
   for (const a of S.atks) {
+    if (a.sp) {
+      drawSpell(c, z, now, a);
+      continue;
+    }
     const age = now - a.t0, gs = a.gs, k = ATK[a.k], col = k.col, tt = item(a.tk), T = tt ? { x: num(tt.d.x, a.tx), y: num(tt.d.y, a.ty) } : { x: a.tx, y: a.ty };
     c.save();
     c.lineCap = "round";
@@ -7425,7 +8063,7 @@ function drawAtks(c, z, now) {
   }
 }
 function drawAtkUI(c, z, now) {
-  if (S.tool !== "attack") return;
+  if (S.tool !== "attack" && S.tool !== "spell") return;
   const A = S.atk, f = A.from && item(A.from);
   if (A.from && !f) {
     A.from = null;
@@ -7449,6 +8087,21 @@ function drawAtkUI(c, z, now) {
       c.lineTo(tx, ty);
       c.stroke();
       c.setLineDash([]);
+      {
+        const spp = SPELL[A.type];
+        if (spp && spp.area) {
+          const rr = (A.r || spp.area) * gsz();
+          c.fillStyle = rgba(spp.col, 0.1);
+          c.strokeStyle = rgba(spp.col, 0.85);
+          c.lineWidth = 2 / z;
+          c.setLineDash([7 / z, 6 / z]);
+          c.beginPath();
+          c.arc(tx, ty, rr, 0, 7);
+          c.fill();
+          c.stroke();
+          c.setLineDash([]);
+        }
+      }
       if (tgt) {
         const gs = gsz(), dx = tx - num(f.d.x, 0), dy = ty - num(f.d.y, 0), di = (Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) % 8 + 8) % 8, cells = Math.round(Math.hypot(dx, dy) / gs * 10) / 10;
         c.strokeStyle = rgba("#ff6a5a", 0.95);
@@ -7456,7 +8109,7 @@ function drawAtkUI(c, z, now) {
         c.beginPath();
         c.arc(tx, ty, Math.max(num(tgt.d.w, gs), num(tgt.d.h, gs)) / 2 + 6 / z, 0, 7);
         c.stroke();
-        label(c, ATK[A.type].ic + " " + DIRN[di] + " \xB7 " + cells + " cas.", tx, ty - Math.max(num(tgt.d.w, gs), num(tgt.d.h, gs)) / 2 - 16 / z, z);
+        label(c, atkDef(A.type).ic + " " + DIRN[di] + " \xB7 " + cells + " cas.", tx, ty - Math.max(num(tgt.d.w, gs), num(tgt.d.h, gs)) / 2 - 16 / z, z);
       } else if (!hv) {
         const gs = gsz(), dx = tx - num(f.d.x, 0), dy = ty - num(f.d.y, 0), di = (Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) % 8 + 8) % 8, cells = Math.round(Math.hypot(dx, dy) / gs * 10) / 10;
         c.strokeStyle = rgba("#ffd24a", 0.9);
@@ -7472,7 +8125,7 @@ function drawAtkUI(c, z, now) {
         c.moveTo(tx, ty + gs * 0.18);
         c.lineTo(tx, ty + gs * 0.46);
         c.stroke();
-        label(c, ATK[A.type].ic + " mapa " + DIRN[di] + " \xB7 " + cells + " cas.", tx, ty - gs * 0.62, z);
+        label(c, atkDef(A.type).ic + " mapa " + DIRN[di] + " \xB7 " + cells + " cas.", tx, ty - gs * 0.62, z);
       }
     }
   } else if (cursorPos) {
@@ -7493,7 +8146,12 @@ function setTool(t) {
   S.tool = t;
   act = null;
   S.stamp = null;
-  if (t === "attack") atkAuto();
+  if (t === "spell" && !SPELL[S.atk.type]) {
+    S.atk.type = "fireball";
+    S.atk.r = SPELL.fireball.area;
+  }
+  if (t === "attack" && !ATK[S.atk.type]) S.atk.type = "cut";
+  if (t === "attack" || t === "spell") atkAuto();
   else S.atk.from = null;
   buildTools();
   renderOpts();
@@ -7567,6 +8225,21 @@ function renderOpts() {
         renderOpts();
       } })),
       E("span", { style: "color:var(--mu)", text: f ? "Atacante: " + str(f.d.nm, 20) + " \u2192 clic en el enemigo o en el mapa (Esc cancela)" : "1) clic en la ficha que ataca" })
+    );
+  } else if (t === "spell") {
+    const A = S.atk, f = A.from && item(A.from), sp = SPELL[A.type], sm = innerWidth < 760;
+    bar.append(
+      ...Object.entries(SPELL).map(([id, v]) => E("button", { class: A.type === id ? "on" : "", title: v.n + (v.area ? " (de \xE1rea)" : "") + (v.self ? " (puede ir sobre uno mismo)" : ""), text: v.ic + (sm ? "" : " " + v.n), onclick: () => {
+        A.type = id;
+        A.r = v.area;
+        renderOpts();
+        dirty = true;
+      } })),
+      sp && sp.area ? E("label", { style: "margin:0" }, "Radio ", E("select", { onchange: (ev) => {
+        A.r = +ev.target.value;
+        dirty = true;
+      } }, [1, 2, 3, 4, 5, 6, 8].map((n) => E("option", { value: n, selected: (A.r || sp.area) === n, text: n + " cas." })))) : null,
+      E("span", { style: "color:var(--mu)", text: f ? "Lanza: " + str(f.d.nm, 20) + " \u2192 clic en el objetivo o en el mapa (Esc cancela)" : "1) clic en la ficha que lanza el hechizo" })
     );
   } else if (t === "ruler") bar.append("Arrastra para medir distancias. Los dem\xE1s ven tu regla.");
   else if (t === "pen") bar.append("Color", colIn(() => S.pen.col, (v) => S.pen.col = v), "Grosor", E("select", { onchange: (ev) => S.pen.w = +ev.target.value }, [2, 4, 8, 14].map((n) => E("option", { value: n, selected: S.pen.w === n, text: n + " px" }))), E("button", { text: isDM() ? "Borrar todos los dibujos" : "Borrar mis dibujos", onclick: clearDrawings }));
