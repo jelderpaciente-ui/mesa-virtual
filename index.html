@@ -5,7 +5,7 @@
 <title>Mesa Virtual D&D</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-:root{color-scheme:dark;--bg:#14100c;--pn:#211a13;--pn2:#2b2218;--tx:#efe3cc;--mu:#a8987e;--ac:#e0a04a;--bd:#4a3c2a;--ok:#6cc46a;--bad:#e5483b}
+:root{color-scheme:dark;--ga:.72;--gb:12px;--gl:rgba(33,26,19,var(--ga));--bg:#14100c;--pn:#211a13;--pn2:#2b2218;--tx:#efe3cc;--mu:#a8987e;--ac:#e0a04a;--bd:#4a3c2a;--ok:#6cc46a;--bad:#e5483b}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--tx);font:14px/1.35 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;display:flex;flex-direction:column;overflow:hidden}
@@ -19,12 +19,12 @@ h1{font:600 17px Georgia,serif;margin:0;color:var(--ac);letter-spacing:.02em}
 .chip{font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--bd);background:var(--pn2);color:var(--mu);white-space:nowrap}
 .chip.ok{color:var(--ok);border-color:#3b6a39}.chip.warn{color:#f0b24a;border-color:#7a5a20}
 button,select,input{font:inherit;color:var(--tx)}
-button{background:var(--pn2);border:1px solid var(--bd);border-radius:6px;padding:4px 9px;cursor:pointer}
+button{background:rgba(255,235,200,.07);border:1px solid var(--bd);border-radius:8px;padding:4px 9px;cursor:pointer;transition:background .15s,border-color .15s,transform .06s}
 button:hover:not(:disabled){border-color:var(--ac)}
 button.on{background:var(--ac);color:#1a1209;border-color:var(--ac)}
 button.danger:hover:not(:disabled){border-color:var(--bad);color:var(--bad)}
 button:disabled,input:disabled,select:disabled{opacity:.45;cursor:not-allowed}
-input[type=text],input[type=number],select{background:#17120d;border:1px solid var(--bd);border-radius:6px;padding:4px 6px;min-width:0;width:100%}
+input[type=text],input[type=number],select{background:rgba(12,9,6,.5);border:1px solid var(--bd);border-radius:8px;padding:4px 6px;min-width:0;width:100%}
 input[type=color]{width:34px;height:26px;padding:0;border:1px solid var(--bd);border-radius:6px;background:none}
 input[type=range]{width:100%;accent-color:var(--ac)}
 #app{flex:1;display:flex;min-height:0;position:relative}
@@ -83,7 +83,7 @@ label.chk input{width:auto}
 #fxPal button{padding:2px;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:2px}
 #fxPal canvas{width:72px;height:72px;background:#0d0a07;border-radius:5px}
 #dice button{min-width:44px}
-#rollLog{max-height:190px;overflow:auto;font-size:12px;border:1px solid var(--bd);border-radius:6px;padding:4px 6px;background:#17120d}
+#rollLog{max-height:190px;overflow:auto;font-size:12px;border:1px solid var(--bd);border-radius:8px;padding:4px 6px;background:rgba(12,9,6,.45)}
 #rollLog div{padding:2px 0;border-bottom:1px dashed #3a2f20}
 .ov{position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;z-index:50;padding:14px}
 .ov.show{display:flex}
@@ -105,6 +105,39 @@ label.chk input{width:auto}
  #sceneName,#who{display:none}
  #scSel{width:110px!important}
  .ib{width:30px}
+}
+
+/* ===== interfaz de cristal: los paneles flotan sobre el mapa ===== */
+*{scrollbar-width:thin;scrollbar-color:#7a6140 transparent}
+body{display:block}
+#app{position:absolute;inset:0;display:block;flex:none}
+#stage{position:absolute;inset:0;flex:none}
+header,#tools,#side,#opts .bar,#toast,#ctx,#empty .box,.ov .box{background:var(--gl);-webkit-backdrop-filter:blur(var(--gb)) saturate(1.3);backdrop-filter:blur(var(--gb)) saturate(1.3);border:1px solid rgba(255,214,150,.2);box-shadow:0 8px 28px rgba(0,0,0,.38)}
+header{position:absolute;top:8px;left:8px;right:8px;z-index:8;border-radius:14px;min-height:44px}
+#tools{position:absolute;z-index:7;left:8px;top:62px;max-height:calc(100% - 70px);border-radius:14px}
+#side{position:absolute;z-index:7;right:8px;top:62px;bottom:8px;width:310px;border-radius:14px;overflow:hidden;transition:transform .25s ease;border-left:1px solid rgba(255,214,150,.2)}
+#side.collapsed{transform:translateX(calc(100% + 16px))}
+#opts{top:62px;left:82px;right:332px;transition:right .25s}
+body.sidec #opts{right:10px}
+#opts .bar{border-radius:12px}
+#toast{left:calc(50% - 126px);bottom:62px;border-radius:12px}
+body.sidec #toast{left:50%}
+#tabs{background:rgba(0,0,0,.18)}
+#tabs button.on{background:rgba(224,160,74,.14)}
+#tools button.on{box-shadow:0 0 0 1px var(--ac),0 0 14px rgba(224,160,74,.35)}
+button:active:not(:disabled){transform:scale(.97)}
+.list>div:hover{background:rgba(255,255,255,.07)}
+.list>div.sel{background:rgba(224,160,74,.14)}
+.chip{background:rgba(255,235,200,.07)}
+@media (min-width:821px){.mob{display:inline-block}}
+@media (max-width:820px){
+ header{top:4px;left:4px;right:4px;border-radius:12px;min-height:40px}
+ #tools{left:4px;top:50px;max-height:calc(100% - 58px)}
+ #side{left:4px;right:4px;bottom:4px;top:auto;width:auto;height:48%;transform:translateY(112%);border-radius:14px}
+ #side.open{transform:none}
+ #opts{top:auto;bottom:6px;left:56px;right:6px}
+
+ #toast{left:50%;bottom:70px}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -3404,6 +3437,14 @@ label.chk input{width:auto}
       <section id="t-table" hidden>
         <h3 id="peerH">Jugadores</h3>
         <div id="peerList"></div>
+        <div id="wbBox" hidden>
+          <h3>Muros</h3>
+          <label class="chk"><input id="wbOn" type="checkbox"> 🧱 Los muros y puertas cerradas bloquean a PJ y PNJ</label>
+          <p class="hint">Los enemigos y los objetos sí los atraviesan. Como DM puedes mantener Ctrl mientras arrastras una ficha para pasar un muro.</p>
+        </div>
+        <h3>Interfaz</h3>
+        <label>Transparencia de los paneles <input id="uiGlass" type="range" min="0.3" max="1" step="0.05"></label>
+        <p class="hint">Más a la izquierda = más cristal para ver el mapa. El botón ☰ oculta o muestra el panel.</p>
         <h3>Sonido</h3>
         <label class="chk"><input id="sndOn" type="checkbox"> Activar el sonido de los efectos</label>
         <label>Volumen general <input id="sndVol" type="range" min="0" max="1" step="0.05"></label>
@@ -3676,8 +3717,81 @@ function drawAnchors(c, z) {
     c.restore();
   }
 }
+function wallsBlock(col, d) {
+  if (!S.walls.size || ST().wallsFree || S.noclip) return false;
+  return col === "pcs" || col === "npcs" && d.kind === "npc";
+}
+function wallStop(ox, oy, nx, ny, partial) {
+  const rx = nx - ox, ry = ny - oy;
+  if (!rx && !ry) return null;
+  let best = Infinity, bseg = null;
+  for (const [, w] of S.walls) {
+    const k = w.k || "wall";
+    if (k !== "wall" && !(k === "door" && !w.open)) continue;
+    const p = Array.isArray(w.pts) ? w.pts : [];
+    for (let i = 0; i + 1 < p.length; i++) {
+      const ax = num(p[i][0], 0), ay = num(p[i][1], 0), sx = num(p[i + 1][0], 0) - ax, sy = num(p[i + 1][1], 0) - ay;
+      const den = rx * sy - ry * sx;
+      if (Math.abs(den) < 1e-9) continue;
+      const qx = ax - ox, qy = ay - oy, t = (qx * sy - qy * sx) / den, u = (qx * ry - qy * rx) / den;
+      if (t > 1e-6 && t <= 1 && u >= -0.02 && u <= 1.02 && t < best) {
+        best = t;
+        bseg = [ax, ay, ax + sx, ay + sy];
+      }
+    }
+  }
+  if (!bseg) return null;
+  const len = Math.hypot(rx, ry), tt = partial ? Math.max(0, best - 4 / len) : 0;
+  return { x: Math.round(ox + rx * tt), y: Math.round(oy + ry * tt), seg: bseg };
+}
+function wallBump(r) {
+  S.bump = { seg: r.seg, t: performance.now() };
+  dirty = true;
+  const n = performance.now();
+  if (n - (S.bumpToast || 0) > 2500) {
+    S.bumpToast = n;
+    toast(isDM() ? "\u{1F9F1} Un muro bloquea el paso (mant\xE9n Ctrl para atravesarlo, o desact\xEDvalo en la pesta\xF1a Mesa)" : "\u{1F9F1} Un muro bloquea el paso", 2200);
+  }
+}
+function drawBump(c, z, now) {
+  const b = S.bump;
+  if (!b) return;
+  const q = (now - b.t) / 900;
+  if (q >= 1) {
+    S.bump = null;
+    return;
+  }
+  c.save();
+  c.lineCap = "round";
+  c.strokeStyle = "rgba(255,90,70," + 0.9 * (1 - q) + ")";
+  c.lineWidth = (6 - 3 * q) / z;
+  c.shadowColor = "rgba(255,60,40,.9)";
+  c.shadowBlur = 14 / z * (1 - q);
+  c.beginPath();
+  c.moveTo(b.seg[0], b.seg[1]);
+  c.lineTo(b.seg[2], b.seg[3]);
+  c.stroke();
+  c.restore();
+}
 function save(col, id, patch, opt) {
   if (col === "scenes") MAC.clear();
+  if (("x" in patch || "y" in patch) && (col === "pcs" || col === "npcs")) {
+    const c0 = S[col].get(id);
+    if (c0 && wallsBlock(col, c0)) {
+      const ox = num(c0.x, 0), oy = num(c0.y, 0), r = wallStop(ox, oy, num(patch.x, ox), num(patch.y, oy), !!(opt && opt.free));
+      if (r) {
+        wallBump(r);
+        patch = { ...patch };
+        if ("x" in patch) patch.x = r.x;
+        if ("y" in patch) patch.y = r.y;
+        if (r.x === ox && r.y === oy) {
+          delete patch.x;
+          delete patch.y;
+          if (!Object.keys(patch).length) return;
+        }
+      }
+    }
+  }
   if (TW.size && ("x" in patch || "y" in patch)) TW.delete(col + "/" + id);
   if (col === "walls") S._wv = (S._wv || 0) + 1;
   opt = opt || {};
@@ -4572,6 +4686,7 @@ function sndSync() {
   $("#sndOn").checked = SND.on;
   setV($("#sndVol"), SND.vol);
   setV($("#musVol"), musUser);
+  setV($("#uiGlass"), uiGlass);
 }
 function sndSet(on) {
   if (on) {
@@ -5577,6 +5692,18 @@ const LITE = (() => {
     return false;
   }
 })();
+let uiGlass = LITE ? 0.8 : 0.72;
+try {
+  const j = JSON.parse(localStorage.getItem("vtt_glass") || "null");
+  if (typeof j === "number" && isFinite(j)) uiGlass = Math.min(1, Math.max(0.3, j));
+} catch (e) {
+}
+function applyGlass() {
+  const r = document.documentElement.style;
+  r.setProperty("--ga", uiGlass);
+  r.setProperty("--gb", LITE || uiGlass >= 0.98 ? "0px" : "12px");
+}
+applyGlass();
 const FXQ = LITE ? 0.5 : 1, Nq = (n) => Math.max(3, Math.ceil(n * FXQ));
 const cv = $("#cv"), cx = cv.getContext("2d");
 let DPR = 1, CW = 300, CH = 300;
@@ -5591,13 +5718,34 @@ function resize() {
 }
 new ResizeObserver(resize).observe($("#stage"));
 const toWorld = (px, py) => ({ x: S.view.x + px / S.view.z, y: S.view.y + py / S.view.z });
+function vpad() {
+  const sr = $("#stage").getBoundingClientRect(), o = { l: 0, t: 0, r: 0, b: 0 };
+  try {
+    const hd = document.querySelector("header").getBoundingClientRect();
+    o.t = Math.max(0, hd.bottom - sr.top + 4);
+    const tl = $("#tools").getBoundingClientRect();
+    if (tl.width) o.l = Math.max(0, tl.right - sr.left + 4);
+    const r = $("#side").getBoundingClientRect();
+    if (r.width && r.left < sr.right - 8 && r.top < sr.bottom - 8) {
+      if (r.width < sr.width * 0.7) o.r = Math.max(0, sr.right - r.left + 4);
+      else o.b = Math.max(0, sr.bottom - r.top + 4);
+    }
+  } catch (e) {
+  }
+  o.l = Math.min(o.l, CW * 0.4);
+  o.r = Math.min(o.r, CW * 0.4);
+  o.t = Math.min(o.t, CH * 0.4);
+  o.b = Math.min(o.b, CH * 0.5);
+  return o;
+}
 function viewCenter() {
-  return toWorld(CW / 2, CH / 2);
+  const p = vpad();
+  return toWorld(p.l + (CW - p.l - p.r) / 2, p.t + (CH - p.t - p.b) / 2);
 }
 function fitRect(x0, y0, x1, y1) {
-  const w = Math.max(100, x1 - x0), h = Math.max(100, y1 - y0);
-  const z = clamp(Math.min(CW / w, CH / h) * 0.94, 0.01, 6);
-  S.view = { z, x: (x0 + x1) / 2 - CW / 2 / z, y: (y0 + y1) / 2 - CH / 2 / z };
+  const p = vpad(), aw = Math.max(60, CW - p.l - p.r), ah = Math.max(60, CH - p.t - p.b), w = Math.max(100, x1 - x0), h = Math.max(100, y1 - y0);
+  const z = clamp(Math.min(aw / w, ah / h) * 0.94, 0.01, 6), pcx = p.l + aw / 2, pcy = p.t + ah / 2;
+  S.view = { z, x: (x0 + x1) / 2 - pcx / z, y: (y0 + y1) / 2 - pcy / z };
   dirty = true;
 }
 function fitView() {
@@ -6066,6 +6214,7 @@ function render(t) {
     c.restore();
   }
   drawWalls(c, z);
+  drawBump(c, z, performance.now());
   const skeys = selKeys();
   for (const k of skeys) {
     const s2 = item(k);
@@ -6328,7 +6477,7 @@ function drawGhost(c, z, sc) {
   c.restore();
 }
 function animating() {
-  if (S.pings.length || S.atks.length || act || (S.tool === "attack" || S.tool === "spell") && S.atk.from) return true;
+  if (S.pings.length || S.atks.length || S.bump || act || (S.tool === "attack" || S.tool === "spell") && S.atk.from) return true;
   for (const it of L.fx) {
     if (!it.d.hid || dmView()) return true;
   }
@@ -6682,6 +6831,7 @@ cv.addEventListener("pointermove", (e) => {
     clearTimeout(lpT);
     lpT = 0;
   }
+  S.noclip = !!(isDM() && (e.ctrlKey || e.metaKey));
   const w = toWorld(p.x, p.y);
   cursorPos = w;
   if (pinch && ptrs.size >= 2) {
@@ -6719,7 +6869,7 @@ cv.addEventListener("pointermove", (e) => {
     }
     if (x !== it.d.x || y !== it.d.y) {
       act.moved = true;
-      save(it.col, it.id, { x: Math.round(x), y: Math.round(y) });
+      save(it.col, it.id, { x: Math.round(x), y: Math.round(y) }, { free: e.shiftKey || !S.snap });
     }
   } else if (act.type === "resize") {
     const it = item(act.k);
@@ -6848,6 +6998,7 @@ cv.addEventListener("pointermove", (e) => {
   }
 });
 function endPtr(e) {
+  S.noclip = false;
   clearTimeout(lpT);
   lpT = 0;
   ptrs.delete(e.pointerId);
@@ -8808,7 +8959,27 @@ function setTab(t) {
   uiDirty = true;
 }
 document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
-$("#bSide").onclick = () => $("#side").classList.toggle("open");
+$("#bSide").onclick = () => {
+  if (window.matchMedia("(max-width:820px)").matches) $("#side").classList.toggle("open");
+  else {
+    const c = $("#side").classList.toggle("collapsed");
+    document.body.classList.toggle("sidec", c);
+    setTimeout(() => {
+      dirty = true;
+    }, 280);
+  }
+};
+$("#uiGlass").oninput = (e) => {
+  uiGlass = clamp(+e.target.value, 0.3, 1);
+  applyGlass();
+  try {
+    localStorage.setItem("vtt_glass", JSON.stringify(uiGlass));
+  } catch (er) {
+  }
+};
+$("#wbOn").onchange = (e) => {
+  if (isDM()) setInit({ wallsFree: !e.target.checked });
+};
 $("#net").onclick = () => {
   setTab("table");
   $("#side").classList.add("open");
@@ -9178,6 +9349,11 @@ function syncScenePane() {
   $("#scDark").checked = !!sc.dark;
 }
 function syncTable() {
+  {
+    const wb = $("#wbBox");
+    wb.hidden = !isDM();
+    if (isDM()) $("#wbOn").checked = !ST().wallsFree;
+  }
   if (sig("rl", S.rolls)) {
     const l = $("#rollLog");
     l.textContent = "";
