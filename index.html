@@ -2268,6 +2268,7 @@ label.chk input{width:auto}
 <script>
 (function() {
   "use strict";
+  window.__P2P = 1;
   const LS = { get: (k) => {
     try {
       return localStorage.getItem(k);
@@ -2413,18 +2414,19 @@ label.chk input{width:auto}
       console.warn("send", e);
     }
   }
-  function bcast(m, fogKey) {
-    for (const [, c] of conns) {
+  function bcast(m, fogKey, except) {
+    for (const [pk, c] of conns) {
+      if (except && pk === except) continue;
       if (fogKey && !c.fogs.has(fogKey)) continue;
       send(c.conn, m);
     }
   }
-  function afterHostChange(col, id, op, data) {
+  function afterHostChange(col, id, op, data, except) {
     if (col === "lib" || isOwnPath(col)) return;
     const type = op === "delete" ? "removed" : "chg";
     const m = { t: "chg", col, id, op, data: op === "delete" ? null : store[col][id] };
-    if (col === "fogs") bcast(m, id);
-    else bcast(m);
+    if (col === "fogs") bcast(m, id, except);
+    else bcast(m, null, except);
   }
   const rules = { ok: (col) => WRITE_CLIENT.includes(col) };
   const db = {
@@ -2439,6 +2441,13 @@ label.chk input{width:auto}
             const e = new Error("sin conexi\xF3n");
             e.code = "unavailable";
             throw e;
+          }
+          {
+            const bk = bucket(col), cc = bk[col] = bk[col] || {};
+            if (op === "set") cc[id] = clone(data);
+            else if (op === "update") {
+              if (cc[id]) Object.assign(cc[id], clone(data));
+            } else if (op === "delete") delete cc[id];
           }
           return remoteWrite({ op, path, data });
         }
@@ -2723,7 +2732,7 @@ label.chk input{width:auto}
       else {
         try {
           applyLocal(col, id, m.op, m.data);
-          afterHostChange(col, id, m.op, m.data);
+          afterHostChange(col, id, m.op, m.data, conn.peer);
         } catch (e) {
           err = e.code || "invalid_argument";
         }
@@ -3371,7 +3380,33 @@ function fail(e) {
   console.warn("db", e);
   toast(c === "invalid_argument" ? "No tienes permiso para guardar eso (\xBFeres Colaborador?)" : c === "quota_exceeded" ? "Base de datos llena: borra algo" : "No se pudo guardar (" + c + ")", 3500);
 }
+const TW = /* @__PURE__ */ new Map();
+let twT = 0;
+function stepTW(ts) {
+  const dt = Math.min(100, Math.max(1, ts - twT));
+  twT = ts;
+  if (!TW.size) return;
+  const a = 1 - Math.exp(-dt / 50);
+  for (const [k, w] of TW) {
+    const it = item(k);
+    if (!it || dragKey === k || dragSet && dragSet.has(k)) {
+      TW.delete(k);
+      continue;
+    }
+    const d = it.d, dx = w.tx - d.x, dy = w.ty - d.y;
+    if (Math.abs(dx) + Math.abs(dy) < 0.6) {
+      d.x = w.tx;
+      d.y = w.ty;
+      TW.delete(k);
+    } else {
+      d.x += dx * a;
+      d.y += dy * a;
+    }
+  }
+  dirty = true;
+}
 function save(col, id, patch, opt) {
+  if (TW.size && ("x" in patch || "y" in patch)) TW.delete(col + "/" + id);
   if (col === "walls") S._wv = (S._wv || 0) + 1;
   opt = opt || {};
   const m = S[col];
@@ -3393,12 +3428,14 @@ function save(col, id, patch, opt) {
   pend.set(k, p);
   kick(k);
 }
+const FAST = !!window.__P2P;
 function kick(k) {
   if (timers[k] || inflight.has(k)) return;
-  timers[k] = setTimeout(() => flush(k), 130);
+  timers[k] = setTimeout(() => flush(k), FAST ? 30 : 130);
 }
 let gate = Promise.resolve();
 const pace = () => {
+  if (FAST) return Promise.resolve();
   gate = gate.then(() => new Promise((r) => setTimeout(r, 55)));
   return gate;
 };
@@ -3415,6 +3452,18 @@ async function flush(k) {
     await pace();
     const cur = S[col].get(id);
     const ref = db.doc(pathOf(k));
+    if (FAST) {
+      if (cur) {
+        const pr = p.full ? ref.set(clean(cur)) : ref.update(clean(p.patch)).catch((e) => {
+          if (e && e.code === "invalid_argument") return ref.set(clean(cur));
+          throw e;
+        });
+        pr.catch(fail);
+      }
+      inflight.delete(k);
+      if (pend.has(k)) kick(k);
+      return;
+    }
     if (cur) {
       if (p.full) await ref.set(clean(cur));
       else {
@@ -3449,6 +3498,7 @@ async function dbDelete(k) {
 function del(col, id) {
   if (col === "walls") S._wv = (S._wv || 0) + 1;
   const k = col + "/" + id;
+  TW.delete(k);
   S[col].delete(id);
   pend.delete(k);
   rebuild();
@@ -3466,7 +3516,29 @@ function ingest(col, snap) {
       continue;
     }
     if (pend.has(k) || inflight.has(k) || timers[k] || dragKey === k || dragSet && dragSet.has(k)) continue;
-    S[col].set(id, { ...c.doc.data() });
+    const nd = { ...c.doc.data() }, old = S[col].get(id);
+    if (old && c.type === "modified" && (col === "pcs" || col === "npcs") && typeof nd.x === "number" && typeof old.x === "number") {
+      if (nd.x !== old.x || nd.y !== old.y) {
+        if (Math.hypot(nd.x - old.x, nd.y - old.y) < gsz() * 40) {
+          TW.set(k, { tx: nd.x, ty: nd.y });
+          nd.x = old.x;
+          nd.y = old.y;
+        } else TW.delete(k);
+      }
+      const ks = Object.keys(nd);
+      if (nd.z === old.z && nd.ts === old.ts && nd.lay === old.lay && ks.length === Object.keys(old).length) {
+        let oth = false;
+        for (const q of ks) if (q !== "x" && q !== "y" && nd[q] !== old[q]) {
+          oth = true;
+          break;
+        }
+        Object.assign(old, nd);
+        dirty = true;
+        if (oth) uiDirty = true;
+        continue;
+      }
+    }
+    S[col].set(id, nd);
     ch = true;
   }
   if (ch) afterData();
@@ -5452,6 +5524,7 @@ function animating() {
 let lastAnim = 0;
 function loop(ts) {
   requestAnimationFrame(loop);
+  stepTW(ts);
   const t = ts / 1e3;
   if (prevOn) {
     drawPreviews(t);
