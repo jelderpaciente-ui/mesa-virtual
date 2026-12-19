@@ -3477,10 +3477,11 @@ button:active:not(:disabled){transform:scale(.97)}
   <ul>
     <li><b>DM:</b> en <i>Mapas</i> sube todos tus mapas (varios a la vez): quedan juntos en un solo tablero. Con 🗺️ <i>Mapas</i> en la barra los arrastras y los pegas por los bordes; con 📍 llevas a los jugadores a la zona que estás viendo; en <i>Fichas</i> añade PNJ, enemigos y objetos con su imagen; en <i>Efectos</i> pon fuego, humo, magia, relámpagos…</li>
     <li><b>Tamaño:</b> arrastra el cuadrito de la esquina de la ficha seleccionada, o usa los controles del panel. También sirve para piezas de mapa y objetos.</li>
-    <li><b>Mover:</b> arrastra una ficha. Para mover la vista: arrastra el fondo, clic derecho o barra espaciadora. Rueda del ratón o pellizco para el zoom.</li>
+    <li><b>Mover:</b> arrastra una ficha. Para mover la vista: arrastra el fondo, clic derecho (jugadores), rueda del ratón mantenida o barra espaciadora. Rueda del ratón o pellizco para el zoom.</li>
     <li><b>Jugadores:</b> pulsan <i>＋ Mi personaje</i>, eligen su imagen y mueven solo sus propias fichas.</li>
     <li><b>Biblioteca (DM):</b> selecciona objetos o fichas (Shift+clic, o arrastra una caja con Shift o con “selección múltiple”), pulsa ⭐ y luego colócalos con un clic. Arrastrando se colocan en hilera, ideal para muros, árboles o hordas.</li>
-    <li><b>Clic derecho</b> (o mantener pulsado en el móvil) sobre una ficha, efecto, dibujo o mapa abre un menú con las acciones rápidas: cambiar imagen, ocultar a los jugadores, bloquear, duplicar, eliminar… Para mover la vista, arrastra con el clic derecho.</li>
+    <li><b>Copiar y pegar:</b> selecciona fichas, objetos o efectos y pulsa Ctrl+C (Ctrl+X corta); luego Ctrl+V los pega donde esté el cursor, o usa «Pegar aquí» en el menú del clic derecho. Los mapas no se copian: para eso está «Duplicar mapa». El DM también puede seleccionar, copiar y eliminar PJ en grupo (las copias quedan a cargo del DM).</li>
+    <li><b>Clic derecho</b> (o mantener pulsado en el móvil) sobre una ficha, efecto, dibujo o mapa abre un menú con las acciones rápidas: cambiar imagen, ocultar a los jugadores, bloquear, duplicar, eliminar… Para mover la vista, arrastra con el clic derecho (el DM, en cambio, usa el clic derecho mantenido para <b>seleccionar varias fichas</b> con una caja, como en Windows; con Shift o Ctrl se suman a las ya seleccionadas).</li>
     <li><b>Oscuridad y luz (DM):</b> en <i>Mapas</i> activa «Mapa oscuro». Las antorchas, el fuego, la magia y cualquier ficha con «Emite luz» alumbran; los PJ con «Ve en la oscuridad» ven hasta su alcance. Con 🧱 <i>Muros</i> (tecla W) dibujas muros y puertas que frenan la luz y la vista (clic derecho sobre una puerta: abrir/cerrar). La niebla manual sigue aparte, para lo que tú decidas despejar.</li>
     <li><b>Sonido:</b> pulsa 🔇 Sonido (arriba) para activar el sonido de los efectos: se oyen más fuerte cuanto más cerca está tu cámara. El DM ajusta volumen y alcance de cada efecto en <i>Efectos</i>.</li>
     <li><b>Distancia al mover:</b> al arrastrar una ficha (PJ, PNJ u objeto) aparece una línea con las casillas y los pies que has recorrido. En la barra de arriba eliges cómo cuentan las diagonales (cuentan 1, 1-2-1 o reales); la regla usa lo mismo.</li>
@@ -6423,7 +6424,27 @@ function drawAction(c, z, sc) {
     drawDrawing(c, { t: "pen", pts: act.pts, col: S.pen.col, w: S.pen.w }, z, sc);
   } else if (act.type === "zone") {
     drawDrawing(c, { t: S.zone.shape, x: act.a.x, y: act.a.y, x2: act.b.x, y2: act.b.y, col: S.zone.col }, z, sc);
-  } else if (act.type === "box") {
+  } else if (act.type === "box" && !(act.rb && act.tap)) {
+    const hits = boxHits(act.a, act.b);
+    c.save();
+    c.strokeStyle = "#ffe08a";
+    c.lineWidth = 2.5 / z;
+    for (const k of hits) {
+      const it = item(k);
+      if (!it) continue;
+      if (it.col === "fx") {
+        const p = fxPos(it.d);
+        c.beginPath();
+        c.arc(p.x, p.y, 12 / z, 0, 7);
+        c.stroke();
+      } else {
+        const r = Math.max(num(it.d.w, gsz()), num(it.d.h, gsz())) / 2 + 4 / z;
+        c.beginPath();
+        c.arc(it.d.x, it.d.y, r, 0, 7);
+        c.stroke();
+      }
+    }
+    c.restore();
     c.save();
     c.strokeStyle = "#ffd24a";
     c.fillStyle = "rgba(255,210,74,.12)";
@@ -6624,6 +6645,12 @@ function addPing(p) {
   S.pings.push({ x: p.x, y: p.y, c: okCss(p.c, "#ffffff"), t0: performance.now() });
   dirty = true;
 }
+cv.addEventListener("pointerenter", () => {
+  overCv = true;
+});
+cv.addEventListener("pointerleave", () => {
+  overCv = false;
+});
 cv.addEventListener("contextmenu", (e) => e.preventDefault());
 cv.addEventListener("wheel", (e) => {
   e.preventDefault();
@@ -6669,6 +6696,10 @@ cv.addEventListener("pointerdown", (e) => {
   if (e.altKey || S.tool === "ping") {
     doPing(w);
     if (S.tool === "ping" || e.altKey) return;
+  }
+  if (e.button === 2 && !space && e.pointerType !== "touch" && isDM()) {
+    act = { type: "box", a: w, b: w, rb: true, add: e.shiftKey || e.ctrlKey || e.metaKey, w0: w, px: p.x, py: p.y, tap: true };
+    return;
   }
   if (e.button === 1 || e.button === 2 || space) {
     act = { type: "pan", sx: p.x, sy: p.y, vx: S.view.x, vy: S.view.y, tap: e.button === 2, rb: e.button === 2, w0: w };
@@ -6725,7 +6756,7 @@ cv.addEventListener("pointerdown", (e) => {
     }
     const hit = hitTok(w.x, w.y);
     if (hit) {
-      if (multiMode && hit.col === "npcs") {
+      if (multiMode) {
         select(hit.k, true);
         return;
       }
@@ -6960,6 +6991,7 @@ cv.addEventListener("pointermove", (e) => {
     }
   } else if (act.type === "box") {
     act.b = w;
+    if (act.rb && act.tap && Math.abs(p.x - act.px) + Math.abs(p.y - act.py) > 4) act.tap = false;
     dirty = true;
   } else if (act.type === "stamp") {
     const en = S.lib.get(S.stamp);
@@ -7018,21 +7050,23 @@ function endPtr(e) {
     if (it) save(it.col, it.id, { x: it.d.x, y: it.d.y });
   } else if (a.type === "ruler") {
     sendPresence(a.b, null);
+  } else if (a.type === "box" && a.rb && a.tap) {
+    if (e.type === "pointerup") {
+      if (S.wd) finishWall();
+      else openCtx(e.clientX, e.clientY, a.w0);
+    }
   } else if (a.type === "box") {
     if (Math.hypot(a.b.x - a.a.x, a.b.y - a.a.y) * S.view.z < 6) {
     } else {
-      const x1 = Math.min(a.a.x, a.b.x), x2 = Math.max(a.a.x, a.b.x), y1 = Math.min(a.a.y, a.b.y), y2 = Math.max(a.a.y, a.b.y);
-      for (const it of [...L.bg, ...L.toks]) if (it.col === "npcs" && it.d.x >= x1 && it.d.x <= x2 && it.d.y >= y1 && it.d.y <= y2) {
-        S.multi.add(it.k);
-        S.sel = it.k;
+      if (a.rb && !a.add) {
+        S.multi = /* @__PURE__ */ new Set();
+        S.sel = null;
       }
-      for (const it of L.fx) {
-        const p = fxPos(it.d);
-        if (p.x >= x1 && p.x <= x2 && p.y >= y1 && p.y <= y2) {
-          S.multi.add(it.k);
-          S.sel = it.k;
-        }
+      for (const k of boxHits(a.a, a.b)) {
+        S.multi.add(k);
+        S.sel = k;
       }
+      if (S.multi.size > 1) toast(S.multi.size + " seleccionados", 1400);
     }
   } else if (a.type === "pen") {
     if (S.me.id !== void 0) save("draw", uid(), { t: "pen", pts: a.pts, col: S.pen.col, w: S.pen.w, by: S.me.id, ts: Date.now() }, { replace: true });
@@ -7061,6 +7095,19 @@ function endPtr(e) {
 }
 cv.addEventListener("pointerup", endPtr);
 cv.addEventListener("pointercancel", endPtr);
+function boxHits(a, b) {
+  const x1 = Math.min(a.x, b.x), x2 = Math.max(a.x, b.x), y1 = Math.min(a.y, b.y), y2 = Math.max(a.y, b.y), out = [], dm = dmView();
+  for (const it of [...L.bg, ...L.toks]) {
+    if (it.col !== "npcs" && it.col !== "pcs") continue;
+    if (!dm && !canMove(it)) continue;
+    if (it.d.x >= x1 && it.d.x <= x2 && it.d.y >= y1 && it.d.y <= y2) out.push(it.k);
+  }
+  if (dm) for (const it of L.fx) {
+    const p = fxPos(it.d);
+    if (p.x >= x1 && p.x <= x2 && p.y >= y1 && p.y <= y2) out.push(it.k);
+  }
+  return out;
+}
 function startGroup(w) {
   const base = /* @__PURE__ */ new Map();
   dragSet = /* @__PURE__ */ new Set();
@@ -7155,6 +7202,8 @@ function openCtx(px, py, w) {
     }
     sep();
     items.push({ t: "\u29C9  Duplicar", fn: dupSel });
+    items.push({ t: "\u{1F4CB}  Copiar", fn: () => copySel(false) });
+    if (dm) items.push({ t: "\u2702  Cortar", fn: () => copySel(true) });
     items.push({ t: "\u2B50  Guardar en mi biblioteca", fn: saveLib });
     if (dm && !multi) {
       items.push({ t: "\u2B06  Traer al frente", fn: () => save(it.col, it.id, { z: zmax() + 1 }) });
@@ -7175,6 +7224,7 @@ function openCtx(px, py, w) {
       const g = gsz();
       save("fx", uid(), d.att ? { ...d, ox: num(d.ox, 0) + g / 2, oy: num(d.oy, 0) + g / 2, ts: Date.now() } : { ...d, x: num(d.x, 0) + g, y: num(d.y, 0) + g, ts: Date.now() }, { replace: true });
     } });
+    items.push({ t: "\u{1F4CB}  Copiar", fn: () => copySel(false) });
     sep();
     items.push({ t: "\u{1F5D1}  Eliminar", danger: 1, fn: delSel });
   } else if (tg.t === "wall") {
@@ -7207,6 +7257,11 @@ function openCtx(px, py, w) {
     items.push({ t: "\u29C9  Duplicar mapa", fn: dupScene });
     sep();
     items.push({ t: "\u{1F5D1}  Eliminar mapa y lo que hay encima", danger: 1, confirm: 1, fn: () => delScene(id) });
+  }
+  if (CLIP && items.length >= 0) {
+    const n = CLIP.items.length + CLIP.fxs.length;
+    if (items.length) sep();
+    items.push({ t: "\u{1F4CB}  Pegar aqu\xED (" + n + ")", fn: () => pasteClip(w) });
   }
   if (!items.length) return;
   const box = E("div", { id: "ctx" }, E("div", { class: "h", text: title }));
@@ -7263,6 +7318,16 @@ addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && k === "d" && its.length) {
     e.preventDefault();
     dupSel();
+    return;
+  }
+  if ((e.ctrlKey || e.metaKey) && k === "c" && !e.shiftKey && its.length) {
+    e.preventDefault();
+    copySel(false);
+    return;
+  }
+  if ((e.ctrlKey || e.metaKey) && k === "x" && its.length) {
+    e.preventDefault();
+    copySel(true);
     return;
   }
   if ((e.ctrlKey || e.metaKey) && k === "a" && isDM()) {
@@ -8528,7 +8593,14 @@ addEventListener("paste", (e) => {
   var _a;
   if (typing(e)) return;
   const f = [...((_a = e.clipboardData) == null ? void 0 : _a.files) || []].find((x) => x.type.startsWith("image/"));
-  if (f) dropImage(f, null);
+  if (f) {
+    dropImage(f, null);
+    return;
+  }
+  if (CLIP) {
+    e.preventDefault();
+    pasteClip();
+  }
 });
 function canDelItem(it) {
   if (it.col === "fx" || it.col === "npcs") return isDM();
@@ -8546,6 +8618,36 @@ function delSel() {
   }
   select(null);
 }
+let CLIP = null, overCv = false, lastPaste = null;
+function copySel(cut) {
+  const its = selKeys().map(item).filter(Boolean), en = entryFromItems(its, true);
+  if (!en || !(en.items.length + en.fxs.length)) {
+    toast(isDM() ? "Selecciona fichas, objetos o efectos para copiar (los mapas no se copian)" : "Selecciona uno de tus personajes u objetos para copiar", 2800);
+    return false;
+  }
+  CLIP = en;
+  lastPaste = null;
+  const n = en.items.length + en.fxs.length;
+  toast("\u{1F4CB} " + n + (n > 1 ? " copiados" : " copiado") + (cut ? " (cortados)" : "") + " \xB7 Ctrl+V para pegar", 2e3);
+  if (cut) delSel();
+  return true;
+}
+function pasteClip(at) {
+  if (!CLIP) {
+    toast("No hay nada copiado todav\xEDa: selecciona algo y pulsa Ctrl+C", 2400);
+    return;
+  }
+  const gs = gsz(), base = at || (overCv && cursorPos ? cursorPos : viewCenter());
+  let q = snapPt(base.x, base.y);
+  if (lastPaste && Math.abs(lastPaste.x - q.x) < gs / 2 && Math.abs(lastPaste.y - q.y) < gs / 2) q = { x: q.x + gs, y: q.y + gs };
+  lastPaste = { x: q.x, y: q.y };
+  const keys = placeEntry(CLIP, q.x, q.y, true);
+  if (!keys.length && !(CLIP.fxs || []).length) return;
+  S.multi = new Set(keys);
+  S.sel = keys[keys.length - 1] || null;
+  uiDirty = true;
+  dirty = true;
+}
 function dupSel() {
   const its = selKeys().map(item).filter(Boolean);
   if (!its.length) return;
@@ -8559,26 +8661,26 @@ function dupSel() {
     return;
   }
   if (!isDM()) return;
-  const en = entryFromItems(its);
+  const en = entryFromItems(its, true);
   if (!en) {
-    toast("Los PJ no se duplican en grupo");
+    toast("Nada que duplicar");
     return;
   }
-  const keys = placeEntry(en, en.cx + gsz(), en.cy + gsz());
+  const keys = placeEntry(en, en.cx + gsz(), en.cy + gsz(), true);
   S.multi = new Set(keys);
   S.sel = keys[keys.length - 1] || null;
   uiDirty = true;
   dirty = true;
 }
 function selectAll() {
-  S.multi = new Set([...L.bg, ...L.toks].filter((i) => i.col === "npcs").map((i) => i.k));
+  S.multi = new Set([...L.bg, ...L.toks].filter((i) => i.col === "npcs" || i.col === "pcs").map((i) => i.k));
   S.sel = [...S.multi].pop() || null;
   uiDirty = true;
   dirty = true;
   toast(S.multi.size + " seleccionados");
 }
-function entryFromItems(its) {
-  const gs = gsz(), toks = its.filter((i) => i.col === "npcs" || i.col === "pcs" && !isDM() && i.d.own === S.me.id), frees = isDM() ? its.filter((i) => i.col === "fx" && !i.d.att) : [];
+function entryFromItems(its, pcOK) {
+  const gs = gsz(), toks = its.filter((i) => i.col === "npcs" || i.col === "pcs" && (!isDM() && i.d.own === S.me.id || pcOK && isDM())), frees = isDM() ? its.filter((i) => i.col === "fx" && !i.d.att) : [];
   const pos = [...toks.map((i) => [i.d.x, i.d.y]), ...frees.map((i) => {
     const p = fxPos(i.d);
     return [p.x, p.y];
@@ -8587,7 +8689,7 @@ function entryFromItems(its) {
   const cx2 = pos.reduce((a, p) => a + p[0], 0) / pos.length, cy = pos.reduce((a, p) => a + p[1], 0) / pos.length, r3 = (v) => Math.round(v * 1e3) / 1e3;
   const fxo = (d, p) => ({ type: d.type, s: r3(num(d.s, gs * 1.5) / gs), col: okCol(d.col, FXN[d.type] ? FXN[d.type][1] : "#ffffff"), int: num(d.int, 1), sp: num(d.sp, 1), hid: !!d.hid, ...p });
   const items = toks.map((i) => {
-    const d = i.d, o = { kind: d.kind, nm: str(d.nm, 40), dx: r3((d.x - cx2) / gs), dy: r3((d.y - cy) / gs), wc: r3(num(d.w, gs) / gs), hc: r3(num(d.h, gs) / gs), rot: num(d.rot, 0), shp: d.shp || "round", lay: d.lay || "tok", cl: okCol(d.cl, KC[d.kind] || "#c9a45a"), hp: num(d.hm, 0) || num(d.hp, 0), hm: num(d.hm, 0), lr: d.lr !== false, hid: !!d.hid, lk: !!d.lk, hn: !!d.hn, sh: !!d.sh, lt: num(d.lt, 0) };
+    const d = i.d, o = { kind: d.kind, nm: str(d.nm, 40), dx: r3((d.x - cx2) / gs), dy: r3((d.y - cy) / gs), wc: r3(num(d.w, gs) / gs), hc: r3(num(d.h, gs) / gs), rot: num(d.rot, 0), shp: d.shp || "round", lay: d.lay || "tok", cl: okCol(d.cl, KC[d.kind] || "#c9a45a"), hp: num(d.hm, 0) || num(d.hp, 0), hm: num(d.hm, 0), lr: d.lr !== false, hid: !!d.hid, lk: !!d.lk, hn: !!d.hn, sh: !!d.sh, lt: num(d.lt, 0), vs: num(d.vs, 0) };
     if (typeof d.img === "string" && d.img) o.img = d.img;
     if (d.iid) o.iid = d.iid;
     if (d.ik) o.ik = d.ik;
@@ -8609,14 +8711,14 @@ function entryWidth(en) {
   }
   return b > a ? (b - a) * gs : gs;
 }
-function placeEntry(en, x, y) {
+function placeEntry(en, x, y, pcOK) {
   const gs = gsz(), keys = [], dm = isDM();
   let n = 0;
   const mine = [...S.pcs.values()].filter((d) => d.own === S.me.id).length;
   for (const o of en.items || []) {
     let kind = o.kind;
     if (dm) {
-      if (kind === "pc" || !KN[kind]) continue;
+      if (!KN[kind] || kind === "pc" && !pcOK) continue;
     } else {
       kind = kind === "obj" ? "obj" : "pc";
       if (mine + n >= 60) {
@@ -8625,8 +8727,8 @@ function placeEntry(en, x, y) {
       }
     }
     n++;
-    const col = dm ? "npcs" : "pcs", id = uid(), k = col + "/" + id;
-    const d = { kind, nm: kind === "obj" ? str(o.nm, 40) : uniqueName(str(o.nm, 40) || KN[kind]), x: Math.round(x + num(o.dx, 0) * gs), y: Math.round(y + num(o.dy, 0) * gs), w: Math.round(clamp(num(o.wc, 1), 0.1, 80) * gs), h: Math.round(clamp(num(o.hc, 1), 0.1, 80) * gs), rot: num(o.rot, 0), shp: ["round", "square", "free"].includes(o.shp) ? o.shp : "round", lay: dm && o.lay === "bg" ? "bg" : "tok", cl: okCol(o.cl, KC[kind] || "#c9a45a"), hp: num(o.hm, 0) || num(o.hp, 0), hm: num(o.hm, 0), hid: dm ? !!o.hid : false, lk: !!o.lk, lr: o.lr !== false, hn: !!o.hn, sh: !!o.sh, lt: clamp(num(o.lt, 0), 0, 40), own: dm ? null : S.me.id, ts: Date.now() + tsN++ * 1e-3 };
+    const col = dm && kind !== "pc" ? "npcs" : "pcs", id = uid(), k = col + "/" + id;
+    const d = { kind, nm: kind === "obj" ? str(o.nm, 40) : uniqueName(str(o.nm, 40) || KN[kind]), x: Math.round(x + num(o.dx, 0) * gs), y: Math.round(y + num(o.dy, 0) * gs), w: Math.round(clamp(num(o.wc, 1), 0.1, 80) * gs), h: Math.round(clamp(num(o.hc, 1), 0.1, 80) * gs), rot: num(o.rot, 0), shp: ["round", "square", "free"].includes(o.shp) ? o.shp : "round", lay: dm && o.lay === "bg" ? "bg" : "tok", cl: okCol(o.cl, KC[kind] || "#c9a45a"), hp: num(o.hm, 0) || num(o.hp, 0), hm: num(o.hm, 0), hid: dm ? !!o.hid : false, lk: !!o.lk, lr: o.lr !== false, hn: !!o.hn, sh: !!o.sh, lt: clamp(num(o.lt, 0), 0, 40), vs: clamp(num(o.vs, 0), 0, 60), own: dm && kind !== "pc" ? null : S.me.id, ts: Date.now() + tsN++ * 1e-3 };
     if (typeof o.img === "string" && o.img.startsWith("data:image/")) {
       d.img = o.img;
       d.ik = o.ik || uid();
