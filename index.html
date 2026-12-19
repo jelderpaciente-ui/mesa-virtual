@@ -3280,6 +3280,8 @@ button:active:not(:disabled){transform:scale(.97)}
             <button id="mDup">Duplicar</button>
             <button id="mSave">⭐ Guardar en biblioteca</button>
             <button id="mHide">Ocultar / mostrar</button>
+            <label style="flex:1 1 100%">Movimiento de las fichas seleccionadas <select id="mMo"><option value="">— elegir —</option><option value="t">🦶 Terrestre</option><option value="a">🌊 Acuático (solo agua)</option><option value="ta">🦶🌊 Terrestre y acuático</option><option value="v">🪽 Volador</option><option value="tv">🦶🪽 Terrestre y volador</option><option value="av">🌊🪽 Acuático y volador</option><option value="tav">🦶🌊🪽 Los tres</option></select></label>
+            <button id="mSg" title="Sigilo de los PJ seleccionados (Q)">🥷 Sigilo PJ</button>
             <button id="mLock">Bloquear / desbloquear</button>
             <button id="mDel" class="danger">Eliminar</button>
           </div>
@@ -3310,13 +3312,38 @@ button:active:not(:disabled){transform:scale(.97)}
             <label class="chk"><input id="pLk" type="checkbox"> Bloqueada (no se mueve)</label>
             <label class="chk"><input id="pHn" type="checkbox"> Ocultar nombre a jugadores</label>
             <label class="chk"><input id="pSh" type="checkbox"> Jugadores ven su barra de vida</label>
+            <div id="pMoW">
+              <div class="row"><label class="chk"><input id="pMoT" type="checkbox"> 🦶 Terrestre</label><label class="chk"><input id="pMoA" type="checkbox"> 🌊 Acuático</label><label class="chk"><input id="pMoV" type="checkbox"> 🪽 Volador</label></div>
+              <label>Terreno difícil (mitad de movimiento) <select id="pTd"><option value="auto">Afecta a terrestres y acuáticos</option><option value="all">Afecta también si vuela</option><option value="none">Lo ignora</option></select></label>
+            </div>
             <div class="row">
               <label>Emite luz (casillas) <input id="pLt" type="number" min="0" max="40" step="0.5"></label>
               <label id="pVsW">Ve en la oscuridad (casillas) <input id="pVs" type="number" min="0" max="60" step="0.5"></label>
             </div>
           </div>
+          <div id="pPat" hidden>
+            <h3>🚶 Patrulla</h3>
+            <div class="btns"><button id="pPatRoute">📍 Trazar ruta</button><button id="pPatOn">⏸ Pausar</button><button id="pPatClr" class="danger">Borrar ruta</button></div>
+            <div class="row">
+              <label>Modo <select id="pPatMode"><option value="ping">Ida y vuelta</option><option value="loop">Bucle</option></select></label>
+              <label>Velocidad (cas./s) <input id="pPatSp" type="number" min="0.2" max="12" step="0.2"></label>
+              <label>Rango de detención (cas.) <input id="pPatRg" type="number" min="0" max="30" step="0.5"></label>
+              <label>Detección (número) <input id="pPatDt" type="number" min="0" max="99" step="1"></label>
+            </div>
+            <label class="chk"><input id="pPatWb" type="checkbox"> Los muros y puertas cerradas bloquean su visión</label>
+            <label>💬 Grita al detectar a alguien (vacío = no dice nada) <input id="pPatSay" type="text" maxlength="90" placeholder="¡Ahí! ¡Alguien está ahí!"></label>
+            <div class="row">
+              <label>🗣 Voz de fantasía <select id="pPatVz"></select></label>
+              <label>📣 Radio del grito (cas.) <input id="pPatHr" type="number" min="0" max="60" step="1"></label>
+              <label>Mueve por turno (pies) <input id="pSpd" type="number" min="0" max="300" step="5"></label>
+            </div>
+            <div class="btns"><button id="pPatTest">🔊 Probar voz</button></div>
+            <p class="hint" id="pPatInfo"></p>
+          </div>
+          <label id="pSvW" hidden>🥷 Valor de sigilo (si es mayor que la detección del enemigo, no te ve) <input id="pSv" type="number" min="0" max="99" step="1"></label>
           <div class="btns">
             <button id="pImg">🖼 Imagen…</button>
+            <button id="pSg" title="Moverse con sigilo: si tu valor de sigilo supera la detección del enemigo, no te ve (Q)">🥷 Sigilo</button>
             <button id="pDup">Duplicar</button>
             <button id="pSave" title="Guardar en tu biblioteca">⭐ Guardar</button>
             <button id="pFront">Al frente</button>
@@ -3437,6 +3464,17 @@ button:active:not(:disabled){transform:scale(.97)}
       <section id="t-table" hidden>
         <h3 id="peerH">Jugadores</h3>
         <div id="peerList"></div>
+        <div id="patBox" hidden>
+          <h3>Patrullas</h3>
+          <label class="chk"><input id="patOn" type="checkbox"> 🚶 Los enemigos con ruta se mueven solos</label>
+          <label class="chk"><input id="patNs" type="checkbox"> 🧍 Una ficha por casilla: los enemigos que se mueven solos no se amontonan</label>
+          <p class="hint">Para crear una: elige una ficha, pulsa «Trazar ruta» (o la herramienta 🚶 / tecla T) y haz clic en los puntos del recorrido. Se frena y grita la frase que le escribas (con voz) al detectar un PJ dentro de su rango de detención, salvo que el PJ esté en sigilo (🥷 Q) y su valor de sigilo sea mayor que el número de detección del enemigo.</p>
+        </div>
+        <div id="limBox" hidden>
+          <h3>Límites y terreno</h3>
+          <label class="chk"><input id="limOn" type="checkbox"> 🚧 Los muros limitantes, el agua y el terreno difícil restringen el movimiento</label>
+          <p class="hint">Muro limitante: frena el paso de las fichas terrestres y acuáticas (también enemigos) pero no tapa la luz ni la vista; los voladores lo pasan. Zona de agua: las fichas solo acuáticas no pueden salir de ella; las demás la cruzan a la mitad de movimiento. Terreno difícil: mitad de movimiento. Cada ficha elige sus tipos de movimiento en su panel.</p>
+        </div>
         <div id="wbBox" hidden>
           <h3>Muros</h3>
           <label class="chk"><input id="wbOn" type="checkbox"> 🧱 Los muros y puertas cerradas bloquean a PJ y PNJ</label>
@@ -3480,6 +3518,9 @@ button:active:not(:disabled){transform:scale(.97)}
     <li><b>Mover:</b> arrastra una ficha. Para mover la vista: arrastra el fondo, clic derecho (jugadores), rueda del ratón mantenida o barra espaciadora. Rueda del ratón o pellizco para el zoom.</li>
     <li><b>Jugadores:</b> pulsan <i>＋ Mi personaje</i>, eligen su imagen y mueven solo sus propias fichas.</li>
     <li><b>Biblioteca (DM):</b> selecciona objetos o fichas (Shift+clic, o arrastra una caja con Shift o con “selección múltiple”), pulsa ⭐ y luego colócalos con un clic. Arrastrando se colocan en hilera, ideal para muros, árboles o hordas.</li>
+    <li><b>Sigilo (🥷, tecla Q):</b> el jugador (o el DM) activa el sigilo de un PJ y le pone un «valor de sigilo» (por defecto 10). Se ve semitransparente, y si su valor es mayor que el número de «Detección» del enemigo en patrulla, este no lo ve. Se rompe solo al atacar o lanzar un hechizo.</li>
+    <li><b>Patrullas (DM, 🚶 tecla T):</b> elige un enemigo, pulsa «Trazar ruta» y haz clic en los puntos del recorrido (Enter o clic derecho para terminar, Retroceso quita el último punto). Se mueve solo en bucle o ida y vuelta y se frena cuando un PJ entra en su <i>rango de detención</i> (en casillas) y no logra esconderse con el sigilo; en ese momento se frena, queda <i>alertado</i> (no vuelve a patrullar hasta que pulses «🛑 Calmar») y dice a gritos la frase que le escribas (con una voz de fantasía a elegir —orco, trasgo, ogro, espectro, hechicero, dragón— si tienes el sonido 🔊 activado, y un globo de texto). Dos fichas no se quedan en la misma casilla mientras se mueven solas (se puede desactivar en la pestaña Mesa). Los demás enemigos que estén dentro del <i>radio del grito</i> —o que entren en él mientras el vigía siga alerta— lo oyen y van hacia allá rodeando los muros, moviéndose solo los pies que tengan por turno (30 por defecto); cuando quieras que avancen otro turno pulsa «📣 Mover alertados» (abajo, al centro); en la pestaña Mesa puedes pausar todas las patrullas.</li>
+    <li><b>Muros limitantes, agua y terreno difícil (DM):</b> en la herramienta 🧱 Muros hay tres tipos nuevos. El <i>muro limitante</i> frena el paso de las fichas (enemigos incluidos) pero no tapa la luz ni la vista, así que sirve para encerrar zonas oscuras sin esconder el mapa; los voladores lo pasan. La <i>zona de agua</i> (cierra el contorno) deja a las fichas solo acuáticas dentro de ella; las demás la cruzan con la mitad de movimiento. El <i>terreno difícil</i> también da la mitad de movimiento. En el panel de cada ficha eliges si es 🦶 terrestre, 🌊 acuática y/o 🪽 voladora, y si el terreno difícil le afecta. Los jugadores no ven el agua ni el terreno difícil: solo les sale una alerta al entrar. Los enemigos buscan el camino más barato: rodean el lago por un puente si les sale mejor, cruzan el agua si es la única vía o compensa, y no terminan su turno a medias dentro del agua si pueden evitarlo. Todo se desactiva en la pestaña Mesa.</li>
     <li><b>Copiar y pegar:</b> selecciona fichas, objetos o efectos y pulsa Ctrl+C (Ctrl+X corta); luego Ctrl+V los pega donde esté el cursor, o usa «Pegar aquí» en el menú del clic derecho. Los mapas no se copian: para eso está «Duplicar mapa». El DM también puede seleccionar, copiar y eliminar PJ en grupo (las copias quedan a cargo del DM).</li>
     <li><b>Clic derecho</b> (o mantener pulsado en el móvil) sobre una ficha, efecto, dibujo o mapa abre un menú con las acciones rápidas: cambiar imagen, ocultar a los jugadores, bloquear, duplicar, eliminar… Para mover la vista, arrastra con el clic derecho (el DM, en cambio, usa el clic derecho mantenido para <b>seleccionar varias fichas</b> con una caja, como en Windows; con Shift o Ctrl se suman a las ya seleccionadas).</li>
     <li><b>Oscuridad y luz (DM):</b> en <i>Mapas</i> activa «Mapa oscuro». Las antorchas, el fuego, la magia y cualquier ficha con «Emite luz» alumbran; los PJ con «Ve en la oscuridad» ven hasta su alcance. Con 🧱 <i>Muros</i> (tecla W) dibujas muros y puertas que frenan la luz y la vista (clic derecho sobre una puerta: abrir/cerrar). La niebla manual sigue aparte, para lo que tú decidas despejar.</li>
@@ -3745,13 +3786,13 @@ function wallStop(ox, oy, nx, ny, partial) {
   const len = Math.hypot(rx, ry), tt = partial ? Math.max(0, best - 4 / len) : 0;
   return { x: Math.round(ox + rx * tt), y: Math.round(oy + ry * tt), seg: bseg };
 }
-function wallBump(r) {
+function wallBump(r, lim) {
   S.bump = { seg: r.seg, t: performance.now() };
   dirty = true;
   const n = performance.now();
   if (n - (S.bumpToast || 0) > 2500) {
     S.bumpToast = n;
-    toast(isDM() ? "\u{1F9F1} Un muro bloquea el paso (mant\xE9n Ctrl para atravesarlo, o desact\xEDvalo en la pesta\xF1a Mesa)" : "\u{1F9F1} Un muro bloquea el paso", 2200);
+    toast(lim ? isDM() ? "\u{1F6A7} Un l\xEDmite bloquea a esta ficha (los voladores lo pasan; mant\xE9n Ctrl para atravesarlo, o desact\xEDvalo en la pesta\xF1a Mesa)" : "\u{1F6A7} No puedes pasar por aqu\xED" : isDM() ? "\u{1F9F1} Un muro bloquea el paso (mant\xE9n Ctrl para atravesarlo, o desact\xEDvalo en la pesta\xF1a Mesa)" : "\u{1F9F1} Un muro bloquea el paso", 2400);
   }
 }
 function drawBump(c, z, now) {
@@ -3792,6 +3833,27 @@ function save(col, id, patch, opt) {
         }
       }
     }
+    if (c0 && ("x" in patch || "y" in patch) && isCr(col, c0)) {
+      const ox = num(c0.x, 0), oy = num(c0.y, 0), sg = limitSegs(c0, ox, oy);
+      if (sg) {
+        const r = segStop(sg, ox, oy, num(patch.x, ox), num(patch.y, oy), !!(opt && opt.free));
+        if (r) {
+          wallBump(r, 1);
+          patch = { ...patch };
+          if ("x" in patch) patch.x = r.x;
+          if ("y" in patch) patch.y = r.y;
+          if (r.x === ox && r.y === oy) {
+            delete patch.x;
+            delete patch.y;
+            if (!Object.keys(patch).length) return;
+          }
+        }
+      }
+    }
+  }
+  if (("x" in patch || "y" in patch) && (col === "pcs" || col === "npcs") && !isDM()) {
+    const c1 = S[col].get(id);
+    if (c1) zoneAlert(c1, num(c1.x, 0), num(c1.y, 0), num("x" in patch ? patch.x : c1.x, 0), num("y" in patch ? patch.y : c1.y, 0));
   }
   if (TW.size && ("x" in patch || "y" in patch)) TW.delete(col + "/" + id);
   if (col === "walls") S._wv = (S._wv || 0) + 1;
@@ -3812,20 +3874,22 @@ function save(col, id, patch, opt) {
   }
   if (fdx || fdy) followKids(col + "/" + id, fdx, fdy, (opt.depth || 0) + 1);
   dirty = true;
-  uiDirty = true;
+  if (!opt.slow) uiDirty = true;
   if (!db) return;
   const k = col + "/" + id;
   const p = pend.get(k) || { full: false, patch: {} };
   Object.assign(p.patch, patch);
   if (isNew || opt.replace) p.full = true;
+  if (opt.slow) SLW[k] = performance.now();
   pend.set(k, p);
   kick(k);
 }
 const FAST = !!window.__P2P;
-const lastF = {};
+const lastF = {}, SLW = {};
 function kick(k) {
   if (timers[k] || inflight.has(k)) return;
-  timers[k] = setTimeout(() => flush(k), FAST ? Math.max(0, 14 - (performance.now() - (lastF[k] || 0))) : 130);
+  const n = performance.now();
+  timers[k] = setTimeout(() => flush(k), FAST ? Math.max(0, (n - (SLW[k] || -1e9) < 400 ? 100 : 14) - (n - (lastF[k] || 0))) : 130);
 }
 let gate = Promise.resolve();
 const pace = () => {
@@ -3923,7 +3987,7 @@ function ingest(col, snap) {
         if (Math.hypot(nd.x - old.x, nd.y - old.y) < gsz() * 40) {
           const nw = performance.now(), iv = nw - (LR[k] || 0);
           LR[k] = nw;
-          TW.set(k, { tx: nd.x, ty: nd.y, tau: Math.min(45, Math.max(14, iv * 0.7)) });
+          TW.set(k, { tx: nd.x, ty: nd.y, tau: Math.min(100, Math.max(14, iv * 0.7)) });
           nd.x = old.x;
           nd.y = old.y;
         } else TW.delete(k);
@@ -5170,7 +5234,7 @@ setInterval(() => {
 }, 500);
 setTimeout(musSeed, 3500);
 const LD = { torch: 6, fire: 4, magic: 3, holy: 5 };
-const WK = { wall: ["Muro", "#ff8a3d"], door: ["Puerta", "#4dd0ff"], light: ["Bloquea solo la luz", "#ffd24a"], sight: ["Bloquea solo la vista", "#b48cff"] };
+const WK = { wall: ["Muro", "#ff8a3d"], door: ["Puerta", "#4dd0ff"], light: ["Bloquea solo la luz", "#ffd24a"], sight: ["Bloquea solo la vista", "#b48cff"], limit: ["\u{1F6A7} Limitante", "#ff4fd8"], water: ["\u{1F30A} Agua", "#3aa0ff"], rough: ["\u{1FAA8} T. dif\xEDcil", "#d79a45"] };
 const lightOfFx = (d) => d.lt !== void 0 ? Math.max(0, num(d.lt, 0)) : LD[d.type] || 0;
 function rayT(px, py, dx, dy, sg) {
   const ex = sg[2] - sg[0], ey = sg[3] - sg[1], den = dx * ey - dy * ex;
@@ -5203,7 +5267,7 @@ function wallLists(m, r, pad) {
   const sl = [], ss = [];
   for (const [, w] of S.walls) {
     const k = w.k || "wall";
-    if (k === "door" && w.open) continue;
+    if (k === "door" && w.open || k === "limit" || k === "water" || k === "rough") continue;
     const p = Array.isArray(w.pts) ? w.pts : [];
     for (let i = 0; i + 1 < p.length; i++) {
       const a = toLocal(m, num(p[i][0], 0), num(p[i][1], 0)), b = toLocal(m, num(p[i + 1][0], 0), num(p[i + 1][1], 0));
@@ -5352,6 +5416,216 @@ function seenAt(x, y) {
   const l = toLocal(m.s, x, y), px = clamp(Math.floor(l.x / e.fk), 0, e.W - 1), py = clamp(Math.floor(l.y / e.fk), 0, e.H - 1);
   return e.vdata[(py * e.W + px) * 4 + 3] > 70;
 }
+const WSK = { v: -1, real: [], limit: [], water: [], rough: [], waterSegs: [] };
+function polyOf(p) {
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const q of p) {
+    x0 = Math.min(x0, q[0]);
+    y0 = Math.min(y0, q[1]);
+    x1 = Math.max(x1, q[0]);
+    y1 = Math.max(y1, q[1]);
+  }
+  return { pts: p, x0, y0, x1, y1 };
+}
+function wsk() {
+  const v = S._wv || 0;
+  if (WSK.v === v) return WSK;
+  WSK.v = v;
+  WSK.real = [];
+  WSK.limit = [];
+  WSK.water = [];
+  WSK.rough = [];
+  WSK.waterSegs = [];
+  for (const [, w] of S.walls) {
+    const k = w.k || "wall", p = Array.isArray(w.pts) ? w.pts.map((q) => [num(q[0], 0), num(q[1], 0)]) : [];
+    if (p.length < 2) continue;
+    const sg = [];
+    for (let i = 0; i + 1 < p.length; i++) sg.push([p[i][0], p[i][1], p[i + 1][0], p[i + 1][1]]);
+    if (k === "limit") WSK.limit.push(...sg);
+    else if (k === "water") {
+      WSK.waterSegs.push(...sg);
+      if (p.length >= 3) WSK.water.push(polyOf(p));
+    } else if (k === "rough") {
+      if (p.length >= 3) WSK.rough.push(polyOf(p));
+    } else if (k === "wall" || k === "door" && !w.open) WSK.real.push(...sg);
+  }
+  return WSK;
+}
+function inPoly(pl, x, y) {
+  if (x < pl.x0 || x > pl.x1 || y < pl.y0 || y > pl.y1) return false;
+  let ins = false;
+  const p = pl.pts;
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+    if (p[i][1] > y !== p[j][1] > y && x < (p[j][0] - p[i][0]) * (y - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) ins = !ins;
+  }
+  return ins;
+}
+const inZone = (list, x, y) => {
+  for (const pl of list) if (inPoly(pl, x, y)) return true;
+  return false;
+};
+function moOf(d) {
+  const m = typeof d.mo === "string" ? d.mo : "t";
+  return { t: m.includes("t"), a: m.includes("a"), v: m.includes("v") };
+}
+const isCr = (col, d) => col === "pcs" || col === "npcs" && d.kind !== "obj" && d.lay !== "bg";
+function limitSegs(d, x, y) {
+  if (ST().limFree || S.noclip) return null;
+  const mo = moOf(d), W = wsk();
+  let out = null;
+  if (!mo.v && W.limit.length) out = W.limit;
+  if (mo.a && !mo.t && !mo.v && W.waterSegs.length && inZone(W.water, x, y)) out = out ? out.concat(W.waterSegs) : W.waterSegs;
+  return out;
+}
+let SPC = { v: -1, m: {} };
+function segsForPath(d) {
+  const W = wsk(), mo = moOf(d);
+  let l = 0, w = 0;
+  if (!ST().limFree) {
+    if (!mo.v && W.limit.length) l = 1;
+    if (mo.a && !mo.t && !mo.v && W.waterSegs.length && inZone(W.water, num(d.x, 0), num(d.y, 0))) w = 1;
+  }
+  if (!l && !w) return W.real;
+  if (SPC.v !== W.v) {
+    SPC = { v: W.v, m: {} };
+  }
+  const k = l + "" + w;
+  let a = SPC.m[k];
+  if (!a) {
+    a = W.real.slice();
+    if (l) a.push(...W.limit);
+    if (w) a.push(...W.waterSegs);
+    SPC.m[k] = a;
+  }
+  return a;
+}
+function segStop(segs, ox, oy, nx, ny, partial) {
+  const rx = nx - ox, ry = ny - oy;
+  if (!rx && !ry) return null;
+  let best = Infinity, bseg = null;
+  for (const s of segs) {
+    const sx = s[2] - s[0], sy = s[3] - s[1], den = rx * sy - ry * sx;
+    if (Math.abs(den) < 1e-9) continue;
+    const qx = s[0] - ox, qy = s[1] - oy, t = (qx * sy - qy * sx) / den, u = (qx * ry - qy * rx) / den;
+    if (t > 1e-6 && t <= 1 && u >= -0.02 && u <= 1.02 && t < best) {
+      best = t;
+      bseg = s;
+    }
+  }
+  if (!bseg) return null;
+  const len = Math.hypot(rx, ry), tt = partial ? Math.max(0, best - 4 / len) : 0;
+  return { x: Math.round(ox + rx * tt), y: Math.round(oy + ry * tt), seg: bseg };
+}
+function terrainMul(d, x, y) {
+  if (ST().limFree || d.td === "none" || d.kind === "obj") return 1;
+  const mo = moOf(d), W = wsk();
+  if (mo.v && d.td !== "all") return 1;
+  if (W.rough.length && inZone(W.rough, x, y)) return 0.5;
+  if (!mo.a && W.water.length && inZone(W.water, x, y)) return 0.5;
+  return 1;
+}
+function diffLen(d, ax, ay, bx, by) {
+  const W = wsk();
+  if (!W.rough.length && !W.water.length) return 0;
+  const L2 = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.ceil(L2 / (gsz() / 6)));
+  let c = 0;
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n;
+    if (terrainMul(d, ax + (bx - ax) * t, ay + (by - ay) * t) < 1) c++;
+  }
+  return L2 * c / n;
+}
+function zoneKind(d, x, y) {
+  if (ST().limFree || d.td === "none" || d.kind === "obj") return null;
+  const mo = moOf(d), W = wsk();
+  if (mo.v && d.td !== "all") return null;
+  if (W.water.length && inZone(W.water, x, y)) return mo.a ? null : "water";
+  if (W.rough.length && inZone(W.rough, x, y)) return "rough";
+  return null;
+}
+let zaT = -1e9;
+function zoneAlert(d, ox, oy, nx, ny) {
+  const a = zoneKind(d, nx, ny);
+  if (!a || a === zoneKind(d, ox, oy)) return;
+  const n = performance.now();
+  if (n - zaT < 2500) return;
+  zaT = n;
+  toast(a === "water" ? "\u{1F30A} \xA1Cuidado! Est\xE1s entrando en agua: tu movimiento aqu\xED se reduce a la mitad" : "\u{1FAA8} \xA1Cuidado! Est\xE1s entrando en terreno dif\xEDcil: tu movimiento aqu\xED se reduce a la mitad", 3200);
+}
+const wcost = (d, ax, ay, bx, by) => {
+  const L2 = Math.hypot(bx - ax, by - ay);
+  if (!L2) return 0;
+  const n = Math.max(1, Math.ceil(L2 / (gsz() / 5)));
+  let c = 0;
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n;
+    c += 1 / terrainMul(d, ax + (bx - ax) * t, ay + (by - ay) * t);
+  }
+  return L2 * c / n;
+};
+let ZPAT = null;
+function zonePats() {
+  if (ZPAT) return ZPAT;
+  const mk = (f) => {
+    const k = document.createElement("canvas");
+    k.width = k.height = 28;
+    const g = k.getContext("2d");
+    f(g);
+    return cx.createPattern(k, "repeat");
+  };
+  ZPAT = {
+    water: mk((g) => {
+      g.strokeStyle = "rgba(190,230,255,.55)";
+      g.lineWidth = 2;
+      g.lineCap = "round";
+      for (let y = 7; y < 28; y += 14) {
+        g.beginPath();
+        g.moveTo(0, y);
+        g.quadraticCurveTo(7, y - 6, 14, y);
+        g.quadraticCurveTo(21, y + 6, 28, y);
+        g.stroke();
+      }
+    }),
+    rough: mk((g) => {
+      g.strokeStyle = "rgba(120,80,30,.6)";
+      g.lineWidth = 2.4;
+      g.beginPath();
+      g.moveTo(-2, 30);
+      g.lineTo(30, -2);
+      g.moveTo(-2, 16);
+      g.lineTo(16, -2);
+      g.moveTo(12, 30);
+      g.lineTo(30, 12);
+      g.stroke();
+    })
+  };
+  return ZPAT;
+}
+function drawZones(c, z) {
+  if (!dmView()) return;
+  const W = wsk();
+  if (!W.water.length && !W.rough.length) return;
+  c.save();
+  c.lineJoin = "round";
+  for (const [list, fill, stroke, pk] of [[W.water, "rgba(58,160,255,.26)", "rgba(130,205,255,.95)", "water"], [W.rough, "rgba(196,134,58,.22)", "rgba(230,170,90,.9)", "rough"]]) {
+    for (const pl of list) {
+      c.beginPath();
+      pl.pts.forEach((q, i) => i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1]));
+      c.closePath();
+      c.fillStyle = fill;
+      c.fill();
+      if (!LITE) {
+        c.fillStyle = zonePats()[pk];
+        c.fill();
+      }
+      c.lineWidth = 2 / z;
+      c.setLineDash([9 / z, 6 / z]);
+      c.strokeStyle = stroke;
+      c.stroke();
+    }
+  }
+  c.restore();
+}
 function drawWalls(c, z) {
   if (!dmView() || !S.showWalls) return;
   c.save();
@@ -5364,7 +5638,7 @@ function drawWalls(c, z) {
     c.strokeStyle = WK[k][1];
     c.lineWidth = (k === "door" ? 5 : 3.5) / z;
     c.globalAlpha = k === "door" && w.open ? 0.35 : 0.9;
-    c.setLineDash(k === "light" ? [10 / z, 6 / z] : k === "sight" ? [2 / z, 7 / z] : k === "door" && w.open ? [4 / z, 7 / z] : []);
+    c.setLineDash(k === "light" ? [10 / z, 6 / z] : k === "sight" ? [2 / z, 7 / z] : k === "limit" ? [14 / z, 5 / z] : k === "water" || k === "rough" ? [3 / z, 5 / z] : k === "door" && w.open ? [4 / z, 7 / z] : []);
     c.beginPath();
     p.forEach((q, i) => i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1]));
     c.stroke();
@@ -5437,6 +5711,10 @@ function finishWall() {
   wdDone = performance.now();
   dirty = true;
   if (!d || d.pts.length < 2) return;
+  if ((d.k === "water" || d.k === "rough") && d.pts.length >= 3) {
+    const a = d.pts[0], b = d.pts[d.pts.length - 1];
+    if (a[0] !== b[0] || a[1] !== b[1]) d.pts.push([a[0], a[1]]);
+  }
   save("walls", uid(), { pts: d.pts, k: d.k, open: false, ts: Date.now() }, { replace: true });
 }
 function hitWall(w) {
@@ -5708,9 +5986,10 @@ applyGlass();
 const FXQ = LITE ? 0.5 : 1, Nq = (n) => Math.max(3, Math.ceil(n * FXQ));
 const cv = $("#cv"), cx = cv.getContext("2d");
 let DPR = 1, CW = 300, CH = 300;
+let DPM = 1;
 function resize() {
   const r = cv.getBoundingClientRect();
-  DPR = Math.min(LITE ? 1.25 : 2, window.devicePixelRatio || 1);
+  DPR = Math.min(LITE ? 1.25 : 2, window.devicePixelRatio || 1) * DPM;
   CW = Math.max(50, r.width);
   CH = Math.max(50, r.height);
   cv.width = Math.round(CW * DPR);
@@ -5827,7 +6106,7 @@ function drawTok(c, it, t, z) {
   c.save();
   c.translate(num(d.x, 0), num(d.y, 0));
   c.rotate(num(d.rot, 0) * Math.PI / 180);
-  if (hidDM) c.globalAlpha = 0.45;
+  if (hidDM || d.sg) c.globalAlpha = 0.45;
   const im = tokImg(d);
   if (d.shp === "free") {
     if (im) c.drawImage(im, -w / 2, -h / 2, w, h);
@@ -5891,7 +6170,69 @@ function drawTok(c, it, t, z) {
     shapePath(c, { ...dd, w: w + c.lineWidth * 3, h: h + c.lineWidth * 3 });
     c.stroke();
   }
+  if (d.sg) {
+    c.setLineDash([7, 6]);
+    c.lineWidth = Math.max(2 / z, Math.min(w, h) * 0.03);
+    c.strokeStyle = "#bfe7ff";
+    if (d.shp === "free") {
+      c.beginPath();
+      c.rect(-w / 2, -h / 2, w, h);
+    } else shapePath(c, dd);
+    c.stroke();
+    c.setLineDash([]);
+  }
   c.restore();
+  if (d.sg) {
+    const r = Math.min(w, h) * 0.2, bx = d.x + w / 2 * 0.72, by = d.y - h / 2 * 0.72;
+    c.save();
+    c.fillStyle = "rgba(20,30,50,.85)";
+    c.strokeStyle = "#bfe7ff";
+    c.lineWidth = 1.5 / z;
+    c.beginPath();
+    c.arc(bx, by, r, 0, 7);
+    c.fill();
+    c.stroke();
+    c.font = r * 1.3 + "px system-ui";
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillStyle = "#fff";
+    c.fillText("\u{1F977}", bx, by + r * 0.05);
+    c.restore();
+  }
+  if (d.kind !== "obj" && typeof d.mo === "string" && d.mo !== "t") {
+    const mo = moOf(d), ic = (mo.v ? "\u{1FABD}" : "") + (mo.a ? "\u{1F30A}" : "") + (mo.t ? "" : "");
+    if (ic) {
+      const r = Math.min(w, h) * 0.2, bx = d.x - w / 2 * 0.72, by = d.y + h / 2 * 0.72;
+      c.save();
+      c.fillStyle = "rgba(20,30,50,.8)";
+      c.beginPath();
+      c.arc(bx, by, r * (ic.length > 2 ? 1.5 : 1), 0, 7);
+      c.fill();
+      c.font = r * 1.2 + "px system-ui";
+      c.textAlign = "center";
+      c.textBaseline = "middle";
+      c.fillStyle = "#fff";
+      c.fillText(ic, bx, by + r * 0.05);
+      c.restore();
+    }
+  }
+  if (d.al && dmView()) {
+    const r = Math.min(w, h) * 0.22, bx = d.x, by = d.y - h / 2 - r * 1.1;
+    c.save();
+    c.fillStyle = "#e5483b";
+    c.strokeStyle = "#fff";
+    c.lineWidth = 2 / z;
+    c.beginPath();
+    c.arc(bx, by, r, 0, 7);
+    c.fill();
+    c.stroke();
+    c.fillStyle = "#fff";
+    c.font = "800 " + r * 1.5 + "px system-ui";
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillText("!", bx, by + r * 0.08);
+    c.restore();
+  }
   const stt = ST();
   const act2 = stt.turn >= 0 ? stt.init[stt.turn] : null;
   if (act2 && act2.tk === it.k) {
@@ -6161,6 +6502,7 @@ function render(t) {
     }
   }
   for (const it of L.bg) if (inV(it.d.x, it.d.y, Math.max(num(it.d.w, gs), num(it.d.h, gs))) && canSee(it)) drawTok(c, it, t, z);
+  drawZones(c, z);
   for (const it of L.draw) {
     const o = dOrigin(it.d);
     drawDrawing(c, it.d, z, scAt(o.x, o.y));
@@ -6216,6 +6558,8 @@ function render(t) {
   }
   drawWalls(c, z);
   drawBump(c, z, performance.now());
+  drawPatrols(c, z);
+  drawAlerts(c, z);
   const skeys = selKeys();
   for (const k of skeys) {
     const s2 = item(k);
@@ -6310,6 +6654,7 @@ function render(t) {
   drawGhost(c, z, { gs });
   drawAtks(c, z, now);
   drawAtkUI(c, z, now);
+  drawShouts(c, z, now);
   drawAction(c, z, scene() || DEFSC);
   for (const p of S.peers) {
     if (p.isMe) continue;
@@ -6365,7 +6710,7 @@ function distText(a, b, sc) {
   const n = cellsDist(a, b, sc), u = num(sc.unit, 5);
   return Math.round(n * u * 10) / 10 + " ft  (" + n + (n === 1 ? " casilla)" : " casillas)");
 }
-function drawMove(c, a, b, z, sc) {
+function drawMove(c, a, b, z, sc, tk) {
   if (Math.hypot(b.x - a.x, b.y - a.y) < 4) return;
   c.save();
   c.strokeStyle = "#7fe3ff";
@@ -6380,7 +6725,12 @@ function drawMove(c, a, b, z, sc) {
   c.beginPath();
   c.arc(a.x, a.y, 5 / z, 0, 7);
   c.fill();
-  label(c, distText(a, b, sc), (a.x + b.x) / 2, (a.y + b.y) / 2 - 18 / z, z);
+  let tx = distText(a, b, sc);
+  if (tk) {
+    const df = diffLen(tk, a.x, a.y, b.x, b.y);
+    if (df > 2) tx += "  \u26A0 terreno dif\xEDcil: +" + Math.round(df / Math.max(1, num(sc.gs, 70)) * num(sc.unit, 5)) + " ft";
+  }
+  label(c, tx, (a.x + b.x) / 2, (a.y + b.y) / 2 - 18 / z, z);
   c.restore();
 }
 function drawRuler(c, a, b, z, sc, col) {
@@ -6412,13 +6762,13 @@ function drawAction(c, z, sc) {
     const it = item(act.k);
     if (it) {
       const m = mapAt(act.x0, act.y0);
-      drawMove(c, { x: act.x0, y: act.y0 }, { x: num(it.d.x, 0), y: num(it.d.y, 0) }, z, m ? m.s : sc);
+      drawMove(c, { x: act.x0, y: act.y0 }, { x: num(it.d.x, 0), y: num(it.d.y, 0) }, z, m ? m.s : sc, isCr(it.col, it.d) ? it.d : null);
     }
   } else if (act.type === "group" && act.base.has(act.prim)) {
     const it = item(act.prim), b0 = act.base.get(act.prim);
     if (it && it.col !== "fx" && (it.d.x !== b0.x || it.d.y !== b0.y)) {
       const m = mapAt(b0.x, b0.y);
-      drawMove(c, { x: b0.x, y: b0.y }, { x: num(it.d.x, 0), y: num(it.d.y, 0) }, z, m ? m.s : sc);
+      drawMove(c, { x: b0.x, y: b0.y }, { x: num(it.d.x, 0), y: num(it.d.y, 0) }, z, m ? m.s : sc, isCr(it.col, it.d) ? it.d : null);
     }
   } else if (act.type === "pen") {
     drawDrawing(c, { t: "pen", pts: act.pts, col: S.pen.col, w: S.pen.w }, z, sc);
@@ -6498,7 +6848,7 @@ function drawGhost(c, z, sc) {
   c.restore();
 }
 function animating() {
-  if (S.pings.length || S.atks.length || S.bump || act || (S.tool === "attack" || S.tool === "spell") && S.atk.from) return true;
+  if (S.pings.length || S.atks.length || SHOUTS.length || S.bump || act || patOn || (S.tool === "attack" || S.tool === "spell") && S.atk.from) return true;
   for (const it of L.fx) {
     if (!it.d.hid || dmView()) return true;
   }
@@ -6506,10 +6856,11 @@ function animating() {
   if (stt.turn >= 0 && stt.init.length) return true;
   return false;
 }
-let lastAnim = 0, rEma = 4;
+let lastAnim = 0, rEma = 4, adSlow = 0, adFast = 0, adT = 0;
 function loop(ts) {
   requestAnimationFrame(loop);
   stepTW(ts);
+  patrolStep(ts);
   const t = ts / 1e3;
   if (prevOn) {
     drawPreviews(t);
@@ -6522,6 +6873,29 @@ function loop(ts) {
   const r0 = performance.now();
   render(t);
   rEma = rEma * 0.8 + (performance.now() - r0) * 0.2;
+  if (rEma > (LITE ? 26 : 20)) {
+    adSlow++;
+    adFast = 0;
+  } else if (rEma < 8) {
+    adFast++;
+    adSlow = 0;
+  } else {
+    adSlow = 0;
+    adFast = 0;
+  }
+  if (ts - adT > 2500) {
+    if (adSlow > 20 && DPM > 0.56) {
+      DPM = Math.max(0.55, DPM - 0.15);
+      adT = ts;
+      adSlow = 0;
+      resize();
+    } else if (adFast > 240 && DPM < 1) {
+      DPM = Math.min(1, DPM + 0.15);
+      adT = ts;
+      adFast = 0;
+      resize();
+    }
+  }
   if (S.tool === "fog" && cursorPos && !act) drawFogCursor();
 }
 function drawFogCursor() {
@@ -6819,6 +7193,10 @@ cv.addEventListener("pointerdown", (e) => {
     wallClick(w);
     return;
   }
+  if (tool === "route" && isDM()) {
+    routeClick(w, e.shiftKey);
+    return;
+  }
   if (tool === "ruler") {
     act = { type: "ruler", a: w, b: w };
     return;
@@ -7053,6 +7431,7 @@ function endPtr(e) {
   } else if (a.type === "box" && a.rb && a.tap) {
     if (e.type === "pointerup") {
       if (S.wd) finishWall();
+      else if (S.rt && S.rt.dirty) finishRoute();
       else openCtx(e.clientX, e.clientY, a.w0);
     }
   } else if (a.type === "box") {
@@ -7200,6 +7579,15 @@ function openCtx(px, py, w) {
       const pa = d.anc && item(d.anc);
       items.push(pa ? { t: "\u2693  Soltar ancla (de " + str(pa.d.nm, 18) + ")", fn: () => save(it.col, it.id, { anc: null }) } : { t: "\u2693  Anclar a otra ficha\u2026", fn: () => startAnchor(it.k) });
     }
+    if (it.col === "pcs" && (dm || own)) items.push({ t: d.sg ? "\u{1F977}  Salir del sigilo (Q)" : "\u{1F977}  Entrar en sigilo (Q)", fn: toggleSg });
+    if (dm && !multi && it.col === "npcs" && d.ao) items.push({ t: "\u{1F6D1}  Calmar a este enemigo", fn: () => calmOne(it.k) });
+    if (dm && !multi && it.col === "npcs") {
+      items.push({ t: "\u{1F6B6}  " + (ptOf(d).pts.length ? "Editar ruta de patrulla\u2026" : "Trazar ruta de patrulla\u2026"), fn: () => {
+        select(it.k);
+        setTool("route");
+      } });
+      if (ptOf(d).pts.length) items.push({ t: ptOf(d).on ? "\u23F8  Pausar patrulla" : "\u25B6  Reanudar patrulla", fn: () => patToggle(it.k) });
+    }
     sep();
     items.push({ t: "\u29C9  Duplicar", fn: dupSel });
     items.push({ t: "\u{1F4CB}  Copiar", fn: () => copySel(false) });
@@ -7303,10 +7691,20 @@ addEventListener("keydown", (e) => {
     return;
   }
   const k = e.key.toLowerCase();
-  const tools = { v: "select", m: "maps", w: "wall", r: "ruler", p: "pen", z: "zone", e: "erase", g: "ping", a: "attack", h: "spell", f: "fog", c: "calib" };
+  const tools = { v: "select", m: "maps", w: "wall", r: "ruler", p: "pen", z: "zone", e: "erase", g: "ping", a: "attack", h: "spell", f: "fog", c: "calib", t: "route" };
   if (!e.ctrlKey && !e.metaKey && tools[k]) {
-    if ((k === "f" || k === "c" || k === "m" || k === "w") && !isDM()) return;
+    if ((k === "f" || k === "c" || k === "m" || k === "w" || k === "t") && !isDM()) return;
     setTool(tools[k]);
+    return;
+  }
+  if (k === "q" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    toggleSg();
+    e.preventDefault();
+    return;
+  }
+  if (S.tool === "route" && S.rt && k === "backspace") {
+    routeUndo();
+    e.preventDefault();
     return;
   }
   const its = selKeys().map(item).filter(Boolean);
@@ -7340,9 +7738,18 @@ addEventListener("keydown", (e) => {
     e.preventDefault();
     return;
   }
+  if (k === "enter" && S.rt) {
+    finishRoute();
+    e.preventDefault();
+    return;
+  }
   if (k === "escape") {
     closeCtx();
     S.wd = null;
+    if (S.rt) {
+      S.rt = null;
+      if (S.tool === "route") renderOpts();
+    }
     dirty = true;
     select(null);
     if (S.stamp) {
@@ -7365,7 +7772,1048 @@ addEventListener("keydown", (e) => {
 addEventListener("keyup", (e) => {
   if (e.code === "Space") space = false;
 });
-const TOOLS = [["select", "\u270B", "Mover", "V"], ["maps", "\u{1F5FA}\uFE0F", "Mapas", "M", 1], ["wall", "\u{1F9F1}", "Muros", "W", 1], ["ruler", "\u{1F4CF}", "Regla", "R"], ["pen", "\u270F\uFE0F", "Dibujar", "P"], ["zone", "\u2B55", "Zona", "Z"], ["erase", "\u{1F9FD}", "Borrar", "E"], ["ping", "\u{1F4CD}", "Se\xF1al", "G"], ["attack", "\u2694\uFE0F", "Atacar", "A"], ["spell", "\u2728", "Hechizo", "H"], ["fog", "\u{1F32B}\uFE0F", "Niebla", "F", 1], ["calib", "\u{1F4D0}", "Cuadr\xEDcula", "C", 1]];
+const SG_V = 10, DT_V = 10;
+function toggleSg() {
+  const its = selKeys().map(item).filter((it) => it && it.col === "pcs" && (isDM() || it.d.own === S.me.id));
+  if (!its.length) {
+    toast("Selecciona un PJ para entrar o salir del sigilo", 1800);
+    return;
+  }
+  const on = !its.every((i) => i.d.sg);
+  for (const it of its) save("pcs", it.id, { sg: on });
+  toast(on ? "\u{1F977} Sigilo activado: los enemigos no te ven si tu valor de sigilo supera su detecci\xF3n" : "Sigilo desactivado", 2600);
+  uiDirty = true;
+  dirty = true;
+}
+const SAY0 = "\xA1Ah\xED! \xA1Alguien est\xE1 ah\xED!";
+const HR_V = 10;
+const PTD = { pts: [], mode: "ping", sp: 2, rg: 4, dt: DT_V, say: SAY0, hr: HR_V, vz: "orc", on: true, rs: true, wb: true };
+const ptOf = (d) => {
+  const p = d && d.pt && typeof d.pt === "object" ? d.pt : {};
+  return { ...PTD, ...p, pts: Array.isArray(p.pts) ? p.pts : [] };
+};
+function setPt(k, patch) {
+  const it = item(k);
+  if (!it || it.col !== "npcs" || !isDM()) return;
+  save(it.col, it.id, { pt: { ...ptOf(it.d), ...patch } });
+  uiDirty = true;
+  dirty = true;
+}
+function patToggle(k) {
+  const it = item(k);
+  if (!it || it.col !== "npcs") return;
+  const p = ptOf(it.d);
+  save("npcs", it.id, { pt: { ...p, on: !p.on }, al: false });
+  const r = PR.get(k);
+  if (r) {
+    r.al = false;
+    r.clr = 0;
+  }
+  uiDirty = true;
+}
+function routeInit() {
+  const it = item(S.sel);
+  if (it && it.col === "npcs") S.rt = { k: it.k, pts: ptOf(it.d).pts.map((q) => [q[0], q[1]]), dirty: false };
+  else S.rt = null;
+  renderOpts();
+}
+function routeClick(w, noSnap) {
+  const hit = hitTok(w.x, w.y);
+  if (!S.rt || !S.rt.dirty && hit && hit.col === "npcs" && hit.k !== S.rt.k) {
+    if (hit && hit.col === "npcs") {
+      select(hit.k);
+      routeInit();
+      toast("Ruta de \xAB" + str(hit.d.nm, 20) + "\xBB: haz clic en el mapa para a\xF1adir puntos", 2400);
+      return;
+    }
+    toast("Primero haz clic en el enemigo al que dar\xE1s la ruta", 2200);
+    return;
+  }
+  const q = noSnap ? w : snapPt(w.x, w.y);
+  if (S.rt.pts.length) {
+    const l = S.rt.pts[S.rt.pts.length - 1];
+    if (Math.hypot(q.x - l[0], q.y - l[1]) < 8 / S.view.z) {
+      finishRoute();
+      return;
+    }
+  }
+  S.rt.pts.push([Math.round(q.x), Math.round(q.y)]);
+  S.rt.dirty = true;
+  if (S.rt.pts.length > 60) S.rt.pts.shift();
+  renderOpts();
+  dirty = true;
+}
+function routeUndo() {
+  if (!S.rt || !S.rt.pts.length) return;
+  S.rt.pts.pop();
+  S.rt.dirty = true;
+  renderOpts();
+  dirty = true;
+}
+function finishRoute() {
+  const rt = S.rt;
+  if (!rt) return;
+  const it = item(rt.k);
+  S.rt = null;
+  if (it && rt.dirty) {
+    const p = ptOf(it.d);
+    save("npcs", it.id, { pt: { ...p, pts: rt.pts, on: p.on !== false }, al: false });
+    PR.delete(rt.k);
+    toast(rt.pts.length ? "\u{1F6B6} Ruta guardada: " + rt.pts.length + (rt.pts.length === 1 ? " punto" : " puntos") : "Ruta borrada", 2200);
+  }
+  renderOpts();
+  uiDirty = true;
+  dirty = true;
+}
+let LOSC = { v: -1, a: [] };
+function losSegs() {
+  const v = S._wv || 0;
+  if (LOSC.v === v && LOSC.n === S.walls.size) return LOSC.a;
+  const a = [];
+  for (const [, w] of S.walls) {
+    const k = w.k || "wall";
+    if (k !== "wall" && k !== "sight" && !(k === "door" && !w.open)) continue;
+    const p = Array.isArray(w.pts) ? w.pts : [];
+    for (let i = 0; i + 1 < p.length; i++) {
+      const x0 = num(p[i][0], 0), y0 = num(p[i][1], 0);
+      a.push([x0, y0, num(p[i + 1][0], 0) - x0, num(p[i + 1][1], 0) - y0]);
+    }
+  }
+  LOSC = { v, n: S.walls.size, a };
+  return a;
+}
+function losBlocked(ax, ay, bx, by) {
+  if (!S.walls.size) return false;
+  const rx = bx - ax, ry = by - ay, a = losSegs();
+  const mnx = Math.min(ax, bx), mxx = Math.max(ax, bx), mny = Math.min(ay, by), mxy = Math.max(ay, by);
+  for (let i = 0; i < a.length; i++) {
+    const q = a[i], x0 = q[0], y0 = q[1], sx = q[2], sy = q[3];
+    if (Math.max(x0, x0 + sx) < mnx || Math.min(x0, x0 + sx) > mxx || Math.max(y0, y0 + sy) < mny || Math.min(y0, y0 + sy) > mxy) continue;
+    const den = rx * sy - ry * sx;
+    if (Math.abs(den) < 1e-9) continue;
+    const qx = x0 - ax, qy = y0 - ay, t = (qx * sy - qy * sx) / den, u = (qx * ry - qy * rx) / den;
+    if (t > 0 && t < 1 && u >= 0 && u <= 1) return true;
+  }
+  return false;
+}
+const VZ = { orc: { n: "Orco gru\xF1\xF3n", p: 0.12, r: 0.8 }, gob: { n: "Trasgo chill\xF3n", p: 1.9, r: 1.3 }, ogre: { n: "Ogro retumbante", p: 0.02, r: 0.62 }, ghost: { n: "Espectro susurrante", p: 0.55, r: 0.72 }, mage: { n: "Hechicero oscuro", p: 0.3, r: 0.86 }, drag: { n: "Drag\xF3n ancestral", p: 0.05, r: 0.68 } };
+function vzSfx(vz, g) {
+  try {
+    if (!SND.on || !SND.ctx || !SND.master || g < 0.03) return;
+    const ctx = SND.ctx, sr = 22050, L2 = Math.floor(sr * 1.3), buf = ctx.createBuffer(1, L2, sr), o = buf.getChannelData(0), nz = () => Math.random() * 2 - 1;
+    let ph = 0, ph2 = 0, lp = 0;
+    if (vz === "gob") {
+      const n = Math.floor(sr * 0.5);
+      for (let j = 0; j < n; j++) {
+        const t = j / n, env = Math.sin(Math.PI * t);
+        ph += (1500 + 900 * Math.sin(t * 22) + 600 * t) / sr;
+        ph2 += (2300 + 500 * Math.sin(t * 40)) / sr;
+        o[j] = (Math.sin(2 * Math.PI * ph) * 0.5 + Math.sin(2 * Math.PI * ph2) * 0.25) * env * 0.6;
+      }
+    } else if (vz === "ghost") {
+      const n = Math.floor(sr * 1.25);
+      for (let j = 0; j < n; j++) {
+        const t = j / n, env = Math.sin(Math.PI * t) ** 1.5 * Math.exp(-t * 0.8), trem = 0.65 + 0.35 * Math.sin(j / sr * 9);
+        lp += (nz() - lp) * 0.04;
+        o[j] = (Math.sin(2 * Math.PI * 660 * j / sr) * 0.25 + Math.sin(2 * Math.PI * 990.5 * j / sr) * 0.2 + Math.sin(2 * Math.PI * 1320 * j / sr) * 0.12 + lp * 0.9) * env * trem * 0.8;
+      }
+      const d = Math.floor(sr * 0.23);
+      for (let j = L2 - 1; j >= d; j--) o[j] += o[j - d] * 0.45;
+    } else if (vz === "mage") {
+      const n = Math.floor(sr * 0.9);
+      for (let j = 0; j < n; j++) {
+        const t = j / n, env = Math.sin(Math.PI * Math.min(1, t * 1.1)) * Math.exp(-t * 1.2);
+        ph += (180 + 900 * t * t) / sr;
+        ph2 += (270 + 1350 * t * t) / sr;
+        o[j] = (Math.sin(2 * Math.PI * ph) * 0.4 + Math.sin(2 * Math.PI * ph2) * 0.25 + (Math.random() < 0.02 ? nz() * 0.8 : 0)) * env * 0.8;
+      }
+    } else {
+      const f0 = vz === "orc" ? 85 : vz === "ogre" ? 46 : 62, dur = vz === "drag" ? 1.2 : 0.7, n = Math.floor(sr * dur);
+      for (let j = 0; j < n; j++) {
+        const t = j / n, env = Math.sin(Math.PI * Math.min(1, t * 1.2)) * Math.exp(-t * 0.7), f = f0 * (1 + 0.22 * Math.sin(j / sr * 34) + (vz === "drag" ? 0.6 * (1 - t) : 0));
+        ph += f / sr;
+        lp += (nz() - lp) * 0.07;
+        o[j] = ((2 * (ph % 1) - 1) * 0.5 + Math.sin(2 * Math.PI * ph * 2) * 0.2 + lp * (vz === "drag" ? 1.5 : 0.9)) * env * 0.75;
+      }
+    }
+    let mx = 0;
+    for (let i = 0; i < L2; i++) mx = Math.max(mx, Math.abs(o[i]));
+    if (mx > 1) for (let i = 0; i < L2; i++) o[i] /= mx;
+    const src = ctx.createBufferSource(), gn = ctx.createGain();
+    src.buffer = buf;
+    gn.gain.value = g * 0.8;
+    src.connect(gn);
+    gn.connect(SND.master);
+    src.start();
+  } catch (e) {
+  }
+}
+const SHOUTS = [], SHSEEN = /* @__PURE__ */ new Map();
+let shInit = false;
+function shoutSpeak(text, k, vol, vz) {
+  try {
+    if (!window.speechSynthesis || vol <= 0.02) return;
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "es-ES";
+    const v = (speechSynthesis.getVoices() || []).find((v2) => /^es/i.test(v2.lang));
+    if (v) u.voice = v;
+    let h = 0;
+    for (const ch of k) h = h * 31 + ch.charCodeAt(0) >>> 0;
+    const pz = VZ[vz] || VZ.orc;
+    u.pitch = clamp(pz.p + (h % 5 - 2) * 0.02, 0, 2);
+    u.rate = pz.r;
+    u.volume = clamp(vol, 0, 1);
+    if (speechSynthesis.pending) speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  } catch (e) {
+  }
+}
+function shoutPlay(it, text, test) {
+  text = str(text, 90);
+  if (!text) return;
+  const d = it.d;
+  const vis = dmView() || canSee(it);
+  if (vis) {
+    SHOUTS.push({ k: it.k, t: text, t0: performance.now() });
+    if (SHOUTS.length > 8) SHOUTS.shift();
+    dirty = true;
+  }
+  const cm = viewCenter(), g = Math.pow(Math.max(0, 1 - Math.hypot(num(d.x, 0) - cm.x, num(d.y, 0) - cm.y) / gsz() / 18), 1.2);
+  if (!SND.on) {
+    if (test) toast("Activa el sonido (bot\xF3n \u{1F507} de arriba) para o\xEDr la voz", 2600);
+    return;
+  }
+  const vz = ptOf(d).vz, vol = test ? 1 : g;
+  vzSfx(vz, vol);
+  setTimeout(() => shoutSpeak(text, it.k, vol, vz), 180);
+}
+setInterval(() => {
+  for (const it of L.toks) {
+    if (it.col !== "npcs") continue;
+    const s = it.d.sh, prev = SHSEEN.get(it.k);
+    if (!s || typeof s !== "object") {
+      SHSEEN.set(it.k, null);
+      continue;
+    }
+    if (prev === void 0 && !shInit) {
+      SHSEEN.set(it.k, s.n);
+      continue;
+    }
+    if (prev !== s.n) {
+      SHSEEN.set(it.k, s.n);
+      shoutPlay(it, s.t);
+    }
+  }
+  shInit = true;
+}, 200);
+function drawShouts(c, z, now) {
+  for (let i = SHOUTS.length - 1; i >= 0; i--) {
+    const sh = SHOUTS[i], q = (now - sh.t0) / 3800;
+    if (q >= 1) {
+      SHOUTS.splice(i, 1);
+      continue;
+    }
+    const it = item(sh.k);
+    if (!it) continue;
+    const d = it.d, h = num(d.h, gsz());
+    const fs = 14 / z, pad = 7 / z, maxc = 22, words = sh.t.split(/\s+/), lines = [];
+    let ln = "";
+    for (const w of words) {
+      if ((ln + " " + w).trim().length > maxc && ln) {
+        lines.push(ln);
+        ln = w;
+      } else ln = (ln + " " + w).trim();
+    }
+    if (ln) lines.push(ln);
+    c.save();
+    c.font = "700 " + fs + "px system-ui,sans-serif";
+    let tw = 0;
+    for (const l of lines) tw = Math.max(tw, c.measureText(l).width);
+    const bw = tw + pad * 2, bh = lines.length * fs * 1.2 + pad * 2, bx = d.x - bw / 2, by = d.y - h / 2 - 14 / z - bh - Math.min(1, q * 8) * 0 + -Math.sin(Math.min(1, q * 6) * Math.PI) * 3 / z;
+    c.globalAlpha = q > 0.85 ? (1 - q) / 0.15 : 1;
+    c.fillStyle = "#fffdf2";
+    c.strokeStyle = "#1a1209";
+    c.lineWidth = 2 / z;
+    rrect(c, bx, by, bw, bh, 8 / z);
+    c.fill();
+    c.stroke();
+    c.beginPath();
+    c.moveTo(d.x - 6 / z, by + bh - 0.5 / z);
+    c.lineTo(d.x, by + bh + 11 / z);
+    c.lineTo(d.x + 6 / z, by + bh - 0.5 / z);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    c.fillStyle = "#fffdf2";
+    c.fillRect(d.x - 5 / z, by + bh - 2.5 / z, 10 / z, 4 / z);
+    c.fillStyle = "#b3261e";
+    c.textAlign = "center";
+    c.textBaseline = "top";
+    lines.forEach((l, j) => c.fillText(l, d.x, by + pad + j * fs * 1.2));
+    c.restore();
+  }
+}
+let WSC = { v: -1, a: [] };
+function wallSegsC() {
+  const v = S._wv || 0;
+  if (WSC.v !== v) {
+    WSC.a = wallSegs();
+    WSC.v = v;
+  }
+  return WSC.a;
+}
+function wallSegs() {
+  const out = [];
+  for (const [, w] of S.walls) {
+    const k = w.k || "wall";
+    if (k !== "wall" && !(k === "door" && !w.open)) continue;
+    const p = Array.isArray(w.pts) ? w.pts : [];
+    for (let i = 0; i + 1 < p.length; i++) out.push([num(p[i][0], 0), num(p[i][1], 0), num(p[i + 1][0], 0), num(p[i + 1][1], 0)]);
+  }
+  return out;
+}
+function segCross(segs, ax, ay, bx, by) {
+  const rx = bx - ax, ry = by - ay;
+  for (const s of segs) {
+    const sx = s[2] - s[0], sy = s[3] - s[1], den = rx * sy - ry * sx;
+    if (Math.abs(den) < 1e-9) continue;
+    const qx = s[0] - ax, qy = s[1] - ay, t = (qx * sy - qy * sx) / den, u = (qx * ry - qy * rx) / den;
+    if (t > 0 && t < 1 && u >= -0.01 && u <= 1.01) return true;
+  }
+  return false;
+}
+function ptSegD2(px, py, s) {
+  const dx = s[2] - s[0], dy = s[3] - s[1], l2 = dx * dx + dy * dy;
+  let t = l2 ? ((px - s[0]) * dx + (py - s[1]) * dy) / l2 : 0;
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+  const x = s[0] + t * dx - px, y = s[1] + t * dy - py;
+  return x * x + y * y;
+}
+const SGC = /* @__PURE__ */ new WeakMap();
+function segGrid(segs, cs) {
+  let g = SGC.get(segs);
+  if (g && g.cs === cs) return g;
+  const m = /* @__PURE__ */ new Map(), mg = cs * 0.3, st = cs * 0.2;
+  for (const s of segs) {
+    const L2 = Math.hypot(s[2] - s[0], s[3] - s[1]), n = Math.max(1, Math.ceil(L2 / st)), seen = /* @__PURE__ */ new Set();
+    for (let i = 0; i <= n; i++) {
+      const x = s[0] + (s[2] - s[0]) * i / n, y = s[1] + (s[3] - s[1]) * i / n;
+      for (let a = Math.floor((x - mg) / cs); a <= Math.floor((x + mg) / cs); a++) for (let b = Math.floor((y - mg) / cs); b <= Math.floor((y + mg) / cs); b++) {
+        const k = a * 100003 + b;
+        if (seen.has(k)) continue;
+        seen.add(k);
+        let q = m.get(k);
+        if (!q) {
+          q = [];
+          m.set(k, q);
+        }
+        q.push(s);
+      }
+    }
+  }
+  g = { cs, m };
+  SGC.set(segs, g);
+  return g;
+}
+function findPath(sx, sy, tx, ty, gs, occ, rs, stopM, segsArg, tk) {
+  occ = occ || [];
+  rs = rs || gs / 2;
+  const W0 = wsk(), segs = segsArg || W0.real, h = gs / 2, clr2 = (gs * 0.2) ** 2, stopR = gs * 1.15 * (stopM || 1);
+  let tmf = null;
+  if (tk && (W0.water.length || W0.rough.length) && !ST().limFree && tk.td !== "none" && tk.kind !== "obj") {
+    const mo = moOf(tk);
+    if (!(mo.v && tk.td !== "all")) tmf = (x, y) => {
+      if (W0.rough.length && inZone(W0.rough, x, y)) return 0.5;
+      if (!mo.a && W0.water.length && inZone(W0.water, x, y)) return 0.5;
+      return 1;
+    };
+  }
+  const WZ = !!tmf, SG = segs.length > 8 ? segGrid(segs, gs) : null, none = [];
+  const near = (x, y) => SG ? SG.m.get(Math.floor(x / gs) * 100003 + Math.floor(y / gs)) || none : segs;
+  const cross = (ax, ay, bx, by) => {
+    if (!SG) return segCross(segs, ax, ay, bx, by);
+    const L2 = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.ceil(L2 / (gs * 0.4)));
+    let lk = null;
+    for (let i = 0; i <= n; i++) {
+      const x = ax + (bx - ax) * i / n, y = ay + (by - ay) * i / n, k = Math.floor(x / gs) * 100003 + Math.floor(y / gs);
+      if (k === lk) continue;
+      lk = k;
+      const q = SG.m.get(k);
+      if (q && segCross(q, ax, ay, bx, by)) return true;
+    }
+    return false;
+  };
+  const free = (x, y) => {
+    const q = near(x, y);
+    for (let i = 0; i < q.length; i++) if (ptSegD2(x, y, q[i]) < clr2) return false;
+    for (let i = 0; i < occ.length; i++) {
+      const o = occ[i];
+      if (Math.hypot(x - o[0], y - o[1]) < (o[2] + rs) * 0.85) return false;
+    }
+    return true;
+  };
+  const endNear = (x, y) => {
+    const d = Math.hypot(tx - x, ty - y);
+    if (d <= stopR) return [x, y];
+    const k = (d - stopR * 0.85) / d;
+    return [x + (tx - x) * k, y + (ty - y) * k];
+  };
+  const clear = (ax, ay, bx, by) => {
+    if (cross(ax, ay, bx, by)) return false;
+    const L2 = Math.hypot(bx - ax, by - ay), n = Math.ceil(L2 / (h / 2));
+    for (let i = 1; i < n; i++) {
+      const t = i / n, x = ax + (bx - ax) * t, y = ay + (by - ay) * t;
+      if (Math.min(t * L2, (1 - t) * L2) > gs * 0.4 && !free(x, y)) return false;
+    }
+    return true;
+  };
+  if (Math.hypot(tx - sx, ty - sy) <= stopR) return { pts: [[sx, sy]], goal: true };
+  {
+    const e = endNear(sx, sy);
+    if (free(e[0], e[1]) && clear(sx, sy, e[0], e[1]) && !(WZ && wcost(tk, sx, sy, e[0], e[1]) > Math.hypot(e[0] - sx, e[1] - sy) * 1.02)) return { pts: [[sx, sy], e], goal: true };
+  }
+  const pad = (WZ ? 16 : 7) * gs, minx = Math.min(sx, tx) - pad, maxx = Math.max(sx, tx) + pad, miny = Math.min(sy, ty) - pad, maxy = Math.max(sy, ty) + pad;
+  const imin = Math.floor((minx - sx) / h), imax = Math.ceil((maxx - sx) / h), jmin = Math.floor((miny - sy) / h), jmax = Math.ceil((maxy - sy) / h), W = imax - imin + 1;
+  const idx = (i, j) => (j - jmin) * W + (i - imin);
+  const G = /* @__PURE__ */ new Map(), P = /* @__PURE__ */ new Map(), X = /* @__PURE__ */ new Map(), FR = /* @__PURE__ */ new Map(), H = [];
+  const push = (f, k) => {
+    H.push([f, k]);
+    let i = H.length - 1;
+    while (i > 0) {
+      const q = i - 1 >> 1;
+      if (H[q][0] <= H[i][0]) break;
+      [H[q], H[i]] = [H[i], H[q]];
+      i = q;
+    }
+  };
+  const pop = () => {
+    const top = H[0], last = H.pop();
+    if (H.length) {
+      H[0] = last;
+      let i = 0;
+      for (; ; ) {
+        let l = i * 2 + 1, r = l + 1, m = i;
+        if (l < H.length && H[l][0] < H[m][0]) m = l;
+        if (r < H.length && H[r][0] < H[m][0]) m = r;
+        if (m === i) break;
+        [H[m], H[i]] = [H[i], H[m]];
+        i = m;
+      }
+    }
+    return top;
+  };
+  const k0 = idx(0, 0);
+  G.set(k0, 0);
+  X.set(k0, [sx, sy, 0, 0]);
+  push(Math.hypot(tx - sx, ty - sy), k0);
+  let best = k0, bh = Math.hypot(tx - sx, ty - sy), goalK = -1, it = 0;
+  const closed = /* @__PURE__ */ new Set();
+  while (H.length && it++ < (WZ ? 24e3 : 9e3)) {
+    const [, k] = pop();
+    if (closed.has(k)) continue;
+    closed.add(k);
+    const [x, y, i, j] = X.get(k);
+    const dh = Math.hypot(tx - x, ty - y);
+    if (dh < bh) {
+      bh = dh;
+      best = k;
+    }
+    if (dh <= stopR && !cross(x, y, tx, ty)) {
+      goalK = k;
+      break;
+    }
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+      if (!di && !dj) continue;
+      const ni = i + di, nj = j + dj;
+      if (ni < imin || ni > imax || nj < jmin || nj > jmax) continue;
+      const nk = idx(ni, nj);
+      if (closed.has(nk)) continue;
+      const nx = sx + ni * h, ny = sy + nj * h;
+      let f = FR.get(nk);
+      if (f === void 0) {
+        f = free(nx, ny);
+        FR.set(nk, f);
+      }
+      if (!f) continue;
+      if (cross(x, y, nx, ny)) continue;
+      const ng = G.get(k) + (di && dj ? 1.4142 : 1) * h / (WZ ? tmf((x + nx) / 2, (y + ny) / 2) : 1);
+      if (G.has(nk) && ng >= G.get(nk)) continue;
+      G.set(nk, ng);
+      P.set(nk, k);
+      X.set(nk, [nx, ny, ni, nj]);
+      push(ng + Math.hypot(tx - nx, ty - ny), nk);
+    }
+  }
+  const endK = goalK >= 0 ? goalK : best, raw = [];
+  for (let k = endK; k !== void 0; k = P.get(k)) {
+    const n = X.get(k);
+    raw.push([n[0], n[1]]);
+  }
+  raw.reverse();
+  const gc = [];
+  {
+    const ks = [];
+    for (let k = endK; k !== void 0; k = P.get(k)) ks.push(k);
+    ks.reverse();
+    for (const k of ks) gc.push(G.get(k));
+  }
+  const out = [raw[0]];
+  let a = 0;
+  while (a < raw.length - 1) {
+    let b = raw.length - 1;
+    while (b > a + 1 && (!clear(raw[a][0], raw[a][1], raw[b][0], raw[b][1]) || WZ && wcost(tk, raw[a][0], raw[a][1], raw[b][0], raw[b][1]) > (gc[b] - gc[a]) * 1.03 + 2)) b--;
+    out.push(raw[b]);
+    a = b;
+  }
+  return { pts: out, goal: goalK >= 0 };
+}
+const MVR = /* @__PURE__ */ new Map();
+const noStack = () => !ST().stack;
+function creatures(skipKey, plan) {
+  const a = [], gs = gsz();
+  for (const col of ["pcs", "npcs"]) for (const [id, d] of S[col]) {
+    const k = col + "/" + id;
+    if (k === skipKey || d.lay === "bg" || d.kind === "obj") continue;
+    const r = Math.max(num(d.w, gs), num(d.h, gs)) / 2;
+    const pl = MVR.get(k);
+    a.push(plan && pl && pl.end ? [pl.end[0], pl.end[1], r, k] : [num(d.x, 0), num(d.y, 0), r, k]);
+  }
+  return a;
+}
+function overlapAt(occ, x, y, rs, sk) {
+  for (const o of occ) {
+    if (sk && o[3] === sk) continue;
+    if (Math.hypot(x - o[0], y - o[1]) < (o[2] + rs) * 0.85) return true;
+  }
+  return false;
+}
+function pathEnd(path, left, d) {
+  let x = path[0][0], y = path[0][1];
+  const h = gsz() / 6, left0 = left;
+  let lo = null;
+  const sx0 = x, sy0 = y;
+  const zk = (px, py) => d && zoneKind(d, px, py);
+  if (d && !zk(x, y)) lo = [x, y, 0];
+  for (let i = 1; i < path.length && left > 0; i++) {
+    const dx = path[i][0] - x, dy = path[i][1] - y, L2 = Math.hypot(dx, dy);
+    if (!L2) continue;
+    const ux = dx / L2, uy = dy / L2;
+    let t = 0;
+    while (t < L2 && left > 0) {
+      const m = d ? terrainMul(d, x + ux * t, y + uy * t) : 1, adv = Math.min(h, L2 - t), cost = adv / m;
+      if (cost <= left) {
+        left -= cost;
+        t += adv;
+      } else {
+        t += left * m;
+        left = 0;
+      }
+      if (d && !zk(x + ux * t, y + uy * t)) lo = [x + ux * t, y + uy * t, left0 - left];
+    }
+    t = Math.min(t, L2);
+    x += ux * t;
+    y += uy * t;
+    if (t < L2) break;
+  }
+  if (d && left <= 0.5 && zk(x, y) && lo && Math.hypot(lo[0] - sx0, lo[1] - sy0) > gsz() * 0.5) return lo;
+  return [x, y, left0 - left];
+}
+function alertOne(oid, pcId, pj) {
+  save("npcs", oid, { ao: { x: Math.round(num(pj.x, 0)), y: Math.round(num(pj.y, 0)), pk: pcId, n: uid() } });
+  queueMove("npcs/" + oid);
+}
+let lastLis = 0;
+function shoutListen(ts) {
+  if (ts - lastLis < 250) return;
+  lastLis = ts;
+  for (const [id, d] of S.npcs) {
+    const ao = d.ao;
+    if (!ao || !ao.s) continue;
+    const hr = num(ptOf(d).hr, HR_V);
+    if (hr <= 0) continue;
+    const pj = S.pcs.get(ao.pk);
+    if (!pj) continue;
+    const gs = Math.max(8, num(scAt(d.x, d.y).gs, gsz())), m0 = mapAt(d.x, d.y);
+    for (const [oid, o] of S.npcs) {
+      if (oid === id || o.kind !== "enemy" || o.ao) continue;
+      if (Math.hypot(num(o.x, 0) - num(d.x, 0), num(o.y, 0) - num(d.y, 0)) / gs > hr) continue;
+      const m1 = mapAt(o.x, o.y);
+      if ((m0 && m0.id) !== (m1 && m1.id)) continue;
+      alertOne(oid, ao.pk, pj);
+      toast("\u{1F4E3} " + str(o.nm || "Un enemigo", 20) + " oy\xF3 el grito de " + str(d.nm || "un enemigo", 20) + " y va hacia all\xE1", 3e3);
+    }
+  }
+}
+function alertAround(id, d, pcId, p) {
+  const hr = num(p.hr, HR_V);
+  if (hr <= 0 || !pcId) return;
+  const gs = Math.max(8, num(scAt(d.x, d.y).gs, gsz())), pj = S.pcs.get(pcId);
+  if (!pj) return;
+  let n = 0;
+  const m0 = mapAt(d.x, d.y), hear = [];
+  for (const [oid, o] of S.npcs) {
+    if (oid === id || o.kind !== "enemy") continue;
+    if (Math.hypot(num(o.x, 0) - d.x, num(o.y, 0) - d.y) / gs > hr) continue;
+    const m1 = mapAt(o.x, o.y);
+    if ((m0 && m0.id) !== (m1 && m1.id)) continue;
+    save("npcs", oid, { ao: { x: Math.round(num(pj.x, 0)), y: Math.round(num(pj.y, 0)), pk: pcId, n: uid() } });
+    hear.push(oid);
+  }
+  const px = num(pj.x, 0), py = num(pj.y, 0);
+  hear.sort((a, b) => {
+    const A = S.npcs.get(a), B = S.npcs.get(b);
+    return Math.hypot(num(A.x, 0) - px, num(A.y, 0) - py) - Math.hypot(num(B.x, 0) - px, num(B.y, 0) - py);
+  });
+  for (const oid of hear) {
+    queueMove("npcs/" + oid);
+    n++;
+  }
+  if (n) toast("\u{1F4E3} " + n + (n === 1 ? " enemigo oy\xF3" : " enemigos oyeron") + " el grito y " + (n === 1 ? "va" : "van") + " hacia all\xE1", 3600);
+}
+const OQ = [];
+function queueMove(key, quiet) {
+  if (!OQ.some((q) => q[0] === key)) OQ.push([key, !!quiet]);
+  patOn = true;
+}
+function runOQ() {
+  if (!OQ.length) return false;
+  const t0 = performance.now(), bud = LITE ? 5 : 8;
+  while (OQ.length && performance.now() - t0 < bud) {
+    const q = OQ.shift();
+    try {
+      orderMove(q[0], q[1]);
+    } catch (e) {
+    }
+  }
+  return true;
+}
+function orderMove(key, quiet) {
+  const it = item(key);
+  if (!it || !it.d.ao) return false;
+  const d = it.d, ao = d.ao, sc = scAt(d.x, d.y), gs = Math.max(8, num(sc.gs, gsz()));
+  const pj = ao.pk && S.pcs.get(ao.pk), tx = pj ? num(pj.x, 0) : num(ao.x, 0), ty = pj ? num(pj.y, 0) : num(ao.y, 0);
+  const cells = Math.max(0, num(d.spd, 30)) / Math.max(1, num(sc.unit, 5)), left = cells * gs;
+  if (left < 1) return false;
+  MVR.delete(key);
+  const ns = noStack(), rs = Math.max(num(d.w, gs), num(d.h, gs)) / 2, occ = ns ? creatures(key, true).filter((o) => Math.hypot(o[0] - num(d.x, 0), o[1] - num(d.y, 0)) >= (o[2] + rs) * 0.85) : [];
+  const sg = segsForPath(d);
+  let r = findPath(num(d.x, 0), num(d.y, 0), tx, ty, gs, occ, rs, 1, sg, d);
+  if (ns && !r.goal) r = findPath(num(d.x, 0), num(d.y, 0), tx, ty, gs, occ, rs, 2.1, sg, d);
+  if (r.pts.length < 2) {
+    if (r.goal) save("npcs", it.id, { ao: null });
+    else if (!quiet) toast("\u{1F9F1} " + str(d.nm || "Un enemigo", 20) + " no encuentra camino", 2400);
+    return false;
+  }
+  const pe = pathEnd(r.pts, left, d), lf = pe[2] !== void 0 ? pe[2] : left;
+  MVR.set(key, { path: r.pts, i: 1, left: lf, fx: num(d.x, 0), fy: num(d.y, 0), goal: r.goal, end: [pe[0], pe[1]], wait: 0, rs });
+  return true;
+}
+function chaseStep(dt) {
+  let moved = false, occAll = null;
+  for (const [key, r] of MVR) {
+    const it = item(key);
+    if (!it || !it.d.ao) {
+      MVR.delete(key);
+      continue;
+    }
+    if (dragKey === key || dragSet && dragSet.has(key)) continue;
+    const gs = Math.max(8, num(scAt(it.d.x, it.d.y).gs, gsz())), tm = terrainMul(it.d, r.fx, r.fy);
+    let step = Math.min(6 * gs * dt, r.left) * tm;
+    let fx = r.fx, fy = r.fy, ci = r.i, cl = r.left;
+    while (step > 0 && ci < r.path.length) {
+      const tg = r.path[ci], dx = tg[0] - fx, dy = tg[1] - fy, dist = Math.hypot(dx, dy);
+      if (dist <= step) {
+        fx = tg[0];
+        fy = tg[1];
+        step -= dist;
+        cl -= dist / tm;
+        ci++;
+      } else {
+        fx += dx / dist * step;
+        fy += dy / dist * step;
+        cl -= step / tm;
+        step = 0;
+      }
+    }
+    if (noStack()) {
+      const occ = occAll || (occAll = creatures(null)), rs = r.rs || gs / 2;
+      if (overlapAt(occ, fx, fy, rs, key) && !overlapAt(occ, r.fx, r.fy, rs, key)) {
+        r.wait += dt;
+        if (r.wait < 1.2) continue;
+      } else r.wait = 0;
+    }
+    r.fx = fx;
+    r.fy = fy;
+    r.i = ci;
+    r.left = cl;
+    save("npcs", it.id, { x: Math.round(r.fx), y: Math.round(r.fy) }, { slow: 1 });
+    moved = true;
+    if (r.i >= r.path.length || r.left <= 0.5) {
+      MVR.delete(key);
+      if (r.i >= r.path.length && r.goal) save("npcs", it.id, { ao: null });
+    }
+  }
+  return moved;
+}
+function alertedList() {
+  const a = [];
+  for (const [id, d] of S.npcs) if (d.ao) a.push("npcs/" + id);
+  return a;
+}
+function orderAll() {
+  if (!isDM()) return;
+  const l = alertedList();
+  let n = 0;
+  const dd = (k) => {
+    const it = item(k), ao = it.d.ao, pj = ao.pk && S.pcs.get(ao.pk);
+    return Math.hypot(num(it.d.x, 0) - (pj ? num(pj.x, 0) : num(ao.x, 0)), num(it.d.y, 0) - (pj ? num(pj.y, 0) : num(ao.y, 0)));
+  };
+  l.sort((a, b) => dd(a) - dd(b));
+  for (const k of l) MVR.delete(k);
+  for (const k of l) {
+    queueMove(k, true);
+    n++;
+  }
+  toast(n ? "\u{1F4E3} " + n + (n === 1 ? " enemigo avanza" : " enemigos avanzan") + " otro turno" : "Nadie puede avanzar m\xE1s (\xBFya llegaron o no hay camino?)", 2600);
+}
+function calmOne(k) {
+  const it = item(k);
+  if (!it) return;
+  MVR.delete(k);
+  const r = PR.get(k);
+  if (r) {
+    r.al = false;
+    r.clr = 0;
+    r.rt = null;
+    r.fx = num(it.d.x, 0);
+    r.fy = num(it.d.y, 0);
+    const pts = ptOf(it.d).pts;
+    let bi = -1, bd = Infinity;
+    pts.forEach((q, i) => {
+      const dd = Math.hypot(num(q[0], 0) - r.fx, num(q[1], 0) - r.fy);
+      if (dd < bd) {
+        bd = dd;
+        bi = i;
+      }
+    });
+    if (bi >= 0) r.i = bi;
+  }
+  save("npcs", it.id, { ao: null, al: false, sh: null });
+}
+function calmAll() {
+  if (!isDM()) return;
+  const l = alertedList();
+  for (const k of l) calmOne(k);
+  toast(l.length ? "\u{1F6D1} Los enemigos alertados se calmaron y vuelven a su patrulla" : "No hay enemigos alertados", 2200);
+  uiDirty = true;
+  dirty = true;
+}
+{
+  const bar = E(
+    "div",
+    { id: "alertBar", style: "position:absolute;left:50%;transform:translateX(-50%);bottom:62px;display:none;gap:6px;z-index:6;white-space:nowrap" },
+    E("button", { id: "alertGo", class: "on", onclick: orderAll }),
+    E("button", { text: "\u{1F6D1} Calmar", title: "Cancelar la alerta: se quedan donde est\xE1n", onclick: calmAll })
+  );
+  $("#stage").append(bar);
+  setInterval(() => {
+    const n = isDM() && dmView() ? alertedList().length : 0;
+    bar.style.display = n ? "flex" : "none";
+    if (n) $("#alertGo").textContent = "\u{1F4E3} Mover alertados (" + n + ")";
+  }, 400);
+}
+function drawAlerts(c, z) {
+  if (!dmView()) return;
+  for (const it of L.toks) {
+    const d = it.d;
+    if (it.col !== "npcs" || !d.ao) continue;
+    const ao = d.ao, pj = ao.pk && S.pcs.get(ao.pk), tx = pj ? num(pj.x, 0) : num(ao.x, 0), ty = pj ? num(pj.y, 0) : num(ao.y, 0);
+    c.save();
+    c.setLineDash([8 / z, 7 / z]);
+    c.lineWidth = 2.2 / z;
+    c.strokeStyle = "#ffa53a";
+    c.globalAlpha = 0.85;
+    c.beginPath();
+    c.moveTo(d.x, d.y);
+    c.lineTo(tx, ty);
+    c.stroke();
+    c.setLineDash([]);
+    c.beginPath();
+    c.arc(tx, ty, 7 / z, 0, 7);
+    c.stroke();
+    const h = num(d.h, gsz()), r = Math.min(num(d.w, gsz()), h) * 0.2;
+    c.fillStyle = "#ffa53a";
+    c.strokeStyle = "#fff";
+    c.lineWidth = 1.5 / z;
+    const ox = d.al ? r * 2.5 : 0;
+    c.beginPath();
+    c.arc(d.x + ox, d.y - h / 2 - r * 1.1, r, 0, 7);
+    c.fill();
+    c.stroke();
+    c.fillStyle = "#1a1209";
+    c.font = "800 " + r * 1.4 + "px system-ui";
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillText("\u2192", d.x + ox, d.y - h / 2 - r * 1.1 + r * 0.05);
+    c.restore();
+  }
+}
+const PR = /* @__PURE__ */ new Map();
+let patT = 0, patOn = false;
+function patrolStep(ts) {
+  if (!S.me || !S.me.dm) {
+    patOn = false;
+    return;
+  }
+  const dt0 = ts - patT;
+  if (patT && dt0 < 30) return;
+  patT = ts;
+  const dt = Math.min(document.hidden ? 400 : 100, Math.max(1, dt0)) / 1e3;
+  let moved = chaseStep(dt);
+  moved = runOQ() || moved;
+  shoutListen(ts);
+  if (ST().patOff) {
+    patOn = moved;
+    return;
+  }
+  let pOcc = null;
+  for (const [id, d] of S.npcs) {
+    const p = d.pt;
+    if (!p || !p.on || d.ao || !Array.isArray(p.pts) || !p.pts.length) continue;
+    const key = "npcs/" + id;
+    if (dragKey === key || dragSet && dragSet.has(key)) continue;
+    const sig2 = p.pts.length + ":" + p.pts[0] + ":" + p.pts[p.pts.length - 1];
+    let r = PR.get(key);
+    if (!r || r.sig !== sig2) {
+      r = { sig: sig2, i: 0, dir: 1, al: !!d.al, clr: 0, stuck: 0, fx: num(d.x, 0), fy: num(d.y, 0) };
+      PR.set(key, r);
+    }
+    const sc = scAt(d.x, d.y), gs = Math.max(8, num(sc.gs, gsz()));
+    const rg = num(p.rg, 0);
+    let seen = null, sd = Infinity;
+    let seenId = null;
+    if (rg > 0) {
+      if (ts - (r.dts || -1e9) >= 120) {
+        r.dts = ts;
+        for (const [qid, q] of S.pcs) {
+          if (q.hid) continue;
+          const dist2 = Math.hypot(num(q.x, 0) - d.x, num(q.y, 0) - d.y) / gs;
+          if (dist2 <= rg && dist2 < sd && !(q.sg && num(q.sv, SG_V) > num(p.dt, DT_V)) && (p.wb === false || !losBlocked(d.x, d.y, num(q.x, 0), num(q.y, 0)))) {
+            seen = q;
+            sd = dist2;
+            seenId = qid;
+          }
+        }
+        r.dsId = seenId;
+      } else {
+        seenId = r.dsId || null;
+        seen = seenId ? S.pcs.get(seenId) || null : null;
+        if (seen && seen.hid) {
+          seen = null;
+          seenId = null;
+        }
+      }
+    }
+    if (seen) {
+      r.clr = 0;
+      if (!r.al) {
+        r.al = true;
+        const say = str(p.say, 90).trim();
+        save("npcs", id, say ? { al: true, sh: { t: say, n: uid() }, ao: { x: Math.round(num(seen.x, 0)), y: Math.round(num(seen.y, 0)), pk: seenId, s: 1, n: uid() } } : { al: true, ao: { x: Math.round(num(seen.x, 0)), y: Math.round(num(seen.y, 0)), pk: seenId, s: 1, n: uid() } });
+        if (say) setTimeout(() => {
+          if (S.npcs.has(id)) save("npcs", id, { sh: null });
+        }, 4e3);
+        toast("\u{1F441} " + str(d.nm || "Un enemigo", 20) + " detect\xF3 a " + str(seen.nm || "un PJ", 20) + (seen.sg ? " (su sigilo " + num(seen.sv, SG_V) + " no super\xF3 " + num(p.dt, DT_V) + ")" : ""), 3200);
+        alertAround(id, d, seenId, ptOf(d));
+      }
+      continue;
+    }
+    if (r.al) {
+      r.al = false;
+      r.clr = 0;
+      if (d.al) save("npcs", id, { al: false });
+    }
+    if (Math.abs(r.fx - d.x) > 2 || Math.abs(r.fy - d.y) > 2) {
+      r.fx = num(d.x, 0);
+      r.fy = num(d.y, 0);
+    }
+    const n = p.pts.length, tg = p.pts[Math.min(r.i, n - 1)], wx = num(tg[0], 0), wy = num(tg[1], 0);
+    const segs = segsForPath(d);
+    if (r.rt && (r.rt.v !== (S._wv || 0) || r.rt.ti !== r.i)) r.rt = null;
+    if (!r.rt && segs.length && segCross(segs, r.fx, r.fy, wx, wy)) {
+      const f = findPath(r.fx, r.fy, wx, wy, gs, [], Math.max(num(d.w, gs), num(d.h, gs)) / 2, 0.3, segs);
+      if (f.goal) {
+        const pp = f.pts.slice();
+        pp.push([wx, wy]);
+        r.rt = { pts: pp, i: 1, ti: r.i, v: S._wv || 0 };
+      } else {
+        r.stuck += dt;
+        if (r.stuck > 0.7) {
+          r.stuck = 0;
+          patNext(r, p, n);
+        }
+        continue;
+      }
+    }
+    let tx = wx, ty = wy, viaRt = false;
+    if (r.rt) {
+      const q = r.rt.pts[Math.min(r.rt.i, r.rt.pts.length - 1)];
+      tx = q[0];
+      ty = q[1];
+      viaRt = true;
+    }
+    const step = clamp(num(p.sp, 2), 0.2, 12) * gs * dt * terrainMul(d, r.fx, r.fy), dx = tx - r.fx, dy = ty - r.fy, dist = Math.hypot(dx, dy);
+    let nx, ny, arrive = false;
+    if (dist <= Math.max(1.5, step)) {
+      nx = tx;
+      ny = ty;
+      arrive = true;
+    } else {
+      nx = r.fx + dx / dist * step;
+      ny = r.fy + dy / dist * step;
+    }
+    const lsg = limitSegs(d, r.fx, r.fy);
+    if (wallsBlock("npcs", d) && wallStop(r.fx, r.fy, nx, ny) || lsg && segStop(lsg, r.fx, r.fy, nx, ny, false)) {
+      r.stuck += dt;
+      if (r.stuck > 0.7) {
+        r.stuck = 0;
+        r.rt = null;
+        patNext(r, p, n);
+      }
+      continue;
+    }
+    if (noStack()) {
+      const occ = pOcc || (pOcc = creatures(null)), rs = Math.max(num(d.w, gs), num(d.h, gs)) / 2;
+      if (overlapAt(occ, nx, ny, rs, key) && !overlapAt(occ, r.fx, r.fy, rs, key)) {
+        r.pw = (r.pw || 0) + dt;
+        if (r.pw < 1.5) continue;
+      } else r.pw = 0;
+    }
+    r.stuck = 0;
+    r.fx = nx;
+    r.fy = ny;
+    moved = true;
+    save("npcs", id, { x: Math.round(nx), y: Math.round(ny) }, { slow: 1 });
+    if (arrive) {
+      if (viaRt) {
+        r.rt.i++;
+        if (r.rt.i >= r.rt.pts.length) {
+          r.rt = null;
+          patNext(r, p, n);
+        }
+      } else patNext(r, p, n);
+    }
+  }
+  patOn = moved;
+}
+function patNext(r, p, n) {
+  if (n < 2) {
+    r.i = 0;
+    return;
+  }
+  if (p.mode === "loop") {
+    r.i = (r.i + 1) % n;
+    return;
+  }
+  r.i += r.dir;
+  if (r.i >= n) {
+    r.dir = -1;
+    r.i = n - 2;
+  } else if (r.i < 0) {
+    r.dir = 1;
+    r.i = 1;
+  }
+}
+setInterval(() => {
+  if (document.hidden) patrolStep(performance.now());
+}, 150);
+function drawPatrols(c, z) {
+  if (!dmView()) return;
+  const rt = S.rt, showAll = S.tool === "route";
+  const draw = (it, pts, live) => {
+    const d = it.d, p = ptOf(d);
+    if (!pts.length && !(it.k === S.sel)) return;
+    const gs = Math.max(8, num(scAt(d.x, d.y).gs, gsz())), col = live ? "#ffd24a" : "#ff8a5c";
+    c.save();
+    c.lineJoin = "round";
+    c.setLineDash([9 / z, 7 / z]);
+    c.lineWidth = 2.5 / z;
+    c.strokeStyle = col;
+    c.globalAlpha = 0.9;
+    if (pts.length) {
+      c.beginPath();
+      c.moveTo(d.x, d.y);
+      for (const q of pts) c.lineTo(q[0], q[1]);
+      if (p.mode === "loop" && pts.length > 2) c.lineTo(pts[0][0], pts[0][1]);
+      c.stroke();
+    }
+    c.setLineDash([]);
+    pts.forEach((q, i) => {
+      c.fillStyle = "#1a1209";
+      c.strokeStyle = col;
+      c.lineWidth = 2 / z;
+      c.beginPath();
+      c.arc(q[0], q[1], 9 / z, 0, 7);
+      c.fill();
+      c.stroke();
+      c.fillStyle = "#fff";
+      c.font = "700 " + 11 / z + "px system-ui";
+      c.textAlign = "center";
+      c.textBaseline = "middle";
+      c.fillText(String(i + 1), q[0], q[1] + 0.5 / z);
+    });
+    if (pts.length && live && cursorPos && S.tool === "route") {
+      const l = pts[pts.length - 1];
+      c.setLineDash([4 / z, 6 / z]);
+      c.globalAlpha = 0.5;
+      c.lineWidth = 2 / z;
+      c.strokeStyle = col;
+      c.beginPath();
+      c.moveTo(l[0], l[1]);
+      c.lineTo(cursorPos.x, cursorPos.y);
+      c.stroke();
+      c.setLineDash([]);
+    }
+    const rg = num(p.rg, 0);
+    if (rg > 0 && (it.k === S.sel || rt && rt.k === it.k)) {
+      c.globalAlpha = 1;
+      c.setLineDash([6 / z, 6 / z]);
+      c.lineWidth = 2 / z;
+      c.strokeStyle = d.al ? "#ff4a3a" : "rgba(255,90,70,.85)";
+      c.fillStyle = d.al ? "rgba(255,60,40,.16)" : "rgba(255,90,70,.07)";
+      c.beginPath();
+      c.arc(d.x, d.y, rg * gs, 0, 7);
+      c.fill();
+      c.stroke();
+    }
+    const hr = num(p.hr, 0);
+    if (hr > 0 && (it.k === S.sel || rt && rt.k === it.k)) {
+      c.globalAlpha = 0.8;
+      c.setLineDash([3 / z, 9 / z]);
+      c.lineWidth = 2.5 / z;
+      c.strokeStyle = "#c9a2ff";
+      c.beginPath();
+      c.arc(d.x, d.y, hr * gs, 0, 7);
+      c.stroke();
+    }
+    c.restore();
+  };
+  for (const it of L.toks) {
+    if (it.col !== "npcs") continue;
+    if (rt && rt.k === it.k) {
+      draw(it, rt.pts, true);
+      continue;
+    }
+    const p = it.d.pt;
+    if (!p || !Array.isArray(p.pts) || !p.pts.length) continue;
+    if (showAll || it.k === S.sel || S.multi.has(it.k)) draw(it, p.pts, false);
+  }
+  if (rt && !L.toks.some((i) => i.k === rt.k)) {
+    const it = item(rt.k);
+    if (it) draw(it, rt.pts, true);
+  }
+}
+const TOOLS = [["select", "\u270B", "Mover", "V"], ["maps", "\u{1F5FA}\uFE0F", "Mapas", "M", 1], ["wall", "\u{1F9F1}", "Muros", "W", 1], ["ruler", "\u{1F4CF}", "Regla", "R"], ["pen", "\u270F\uFE0F", "Dibujar", "P"], ["zone", "\u2B55", "Zona", "Z"], ["erase", "\u{1F9FD}", "Borrar", "E"], ["ping", "\u{1F4CD}", "Se\xF1al", "G"], ["attack", "\u2694\uFE0F", "Atacar", "A"], ["spell", "\u2728", "Hechizo", "H"], ["fog", "\u{1F32B}\uFE0F", "Niebla", "F", 1], ["calib", "\u{1F4D0}", "Cuadr\xEDcula", "C", 1], ["route", "\u{1F6B6}", "Ruta de patrulla", "T", 1]];
 function buildTools() {
   const nav = $("#tools");
   nav.textContent = "";
@@ -7424,6 +8872,10 @@ function atkClick(w, noSnap) {
   doAttack(f, { k: "", col: "map", d: { x: q.x, y: q.y, w: 0, h: 0, nm: "el mapa" }, _pt: gs });
 }
 function doAttack(f, t) {
+  if (f.col === "pcs" && f.d.sg) {
+    save("pcs", f.id, { sg: false });
+    toast("\u{1F977} Sigilo roto al atacar", 1800);
+  }
   const A = S.atk, gs = gsz(), dx = num(t.d.x, 0) - num(f.d.x, 0), dy = num(t.d.y, 0) - num(f.d.y, 0);
   const p = { k: A.type, fx: Math.round(num(f.d.x, 0)), fy: Math.round(num(f.d.y, 0)), tx: Math.round(num(t.d.x, 0)), ty: Math.round(num(t.d.y, 0)), fk: f.k, tk: t.k || "", c: S.me.color, n: str(f.d.nm, 24), tn: str(t.d.nm, 24), gs: Math.round(gs), tr: t._pt ? Math.round(gs * 0.5) : Math.round(Math.max(num(t.d.w, gs), num(t.d.h, gs)) / 2) };
   const ang = Math.atan2(dy, dx), di = (Math.round(ang / (Math.PI / 4)) % 8 + 8) % 8, edge = (Math.hypot(dx, dy) - (num(f.d.w, gs) + num(t.d.w, gs)) / 2) / gs, cells = Math.max(0, Math.round(Math.hypot(dx, dy) / gs * 10) / 10);
@@ -8362,6 +9814,8 @@ function setTool(t) {
   S.tool = t;
   act = null;
   S.stamp = null;
+  if (t === "route") routeInit();
+  else S.rt = null;
   if (t === "spell" && !SPELL[S.atk.type]) {
     S.atk.type = "fireball";
     S.atk.r = SPELL.fireball.area;
@@ -8422,7 +9876,7 @@ function renderOpts() {
       if (S.wd) S.wd.k = k;
       renderOpts();
     } })),
-    E("span", { text: "Clic: poner puntos \xB7 doble clic o clic derecho: terminar \xB7 Enter: terminar \xB7 Esc: cancelar" }),
+    E("span", { text: "Clic: poner puntos \xB7 doble clic o clic derecho: terminar \xB7 Enter: terminar \xB7 Esc: cancelar \xB7 Agua y terreno dif\xEDcil: cierra el contorno" }),
     E("label", { class: "chk", style: "margin:0" }, E("input", { type: "checkbox", checked: S.showWalls, onchange: (ev) => {
       S.showWalls = ev.target.checked;
       dirty = true;
@@ -8456,6 +9910,30 @@ function renderOpts() {
         dirty = true;
       } }, [1, 2, 3, 4, 5, 6, 8].map((n) => E("option", { value: n, selected: (A.r || sp.area) === n, text: n + " cas." })))) : null,
       E("span", { style: "color:var(--mu)", text: f ? "Lanza: " + str(f.d.nm, 20) + " \u2192 clic en el objetivo o en el mapa (Esc cancela)" : "1) clic en la ficha que lanza el hechizo" })
+    );
+  } else if (t === "route") {
+    const rt = S.rt, it = rt && item(rt.k), p = it && ptOf(it.d);
+    if (!it) bar.append("\u{1F6B6} Haz clic en el enemigo (o PNJ) al que quieres dar una ruta.");
+    else bar.append(
+      E("b", { text: str(it.d.nm, 20) + ": " + rt.pts.length + (rt.pts.length === 1 ? " punto" : " puntos") }),
+      "Clic en el mapa: a\xF1ade un punto (Shift = sin ajustar a la cuadr\xEDcula).",
+      E("button", { text: "\u21B6 Quitar \xFAltimo", onclick: routeUndo }),
+      E("button", { text: "\u{1F5D1} Vaciar", onclick: () => {
+        rt.pts = [];
+        rt.dirty = true;
+        renderOpts();
+        dirty = true;
+      } }),
+      E("button", { class: "on", text: "\u2714 Terminar (Enter)", onclick: finishRoute }),
+      E("button", { text: "\u2716 Cancelar", onclick: () => {
+        S.rt = null;
+        renderOpts();
+        dirty = true;
+      } }),
+      E("label", { style: "margin:0" }, "Modo ", E("select", { onchange: (ev) => setPt(rt.k, { mode: ev.target.value }) }, [["ping", "Ida y vuelta"], ["loop", "Bucle"]].map(([v, n]) => E("option", { value: v, text: n, selected: p.mode === v })))),
+      E("label", { style: "margin:0" }, "Rango ", E("input", { type: "number", min: 0, max: 30, step: 0.5, value: p.rg, style: "width:60px", onchange: (ev) => setPt(rt.k, { rg: clamp(+ev.target.value || 0, 0, 30) }) }), " cas."),
+      E("label", { style: "margin:0" }, "Grito ", E("input", { type: "text", maxlength: 90, value: p.say, placeholder: "(nada)", style: "width:170px", onchange: (ev) => setPt(rt.k, { say: ev.target.value.slice(0, 90) }) })),
+      E("label", { style: "margin:0" }, "Detecci\xF3n ", E("input", { type: "number", min: 0, max: 99, step: 1, value: p.dt, style: "width:60px", onchange: (ev) => setPt(rt.k, { dt: clamp(Math.round(+ev.target.value || 0), 0, 99) }) }))
     );
   } else if (t === "ruler") bar.append("Arrastra para medir distancias. Los dem\xE1s ven tu regla.");
   else if (t === "pen") bar.append("Color", colIn(() => S.pen.col, (v) => S.pen.col = v), "Grosor", E("select", { onchange: (ev) => S.pen.w = +ev.target.value }, [2, 4, 8, 14].map((n) => E("option", { value: n, selected: S.pen.w === n, text: n + " px" }))), E("button", { text: isDM() ? "Borrar todos los dibujos" : "Borrar mis dibujos", onclick: clearDrawings }));
@@ -8689,7 +10167,7 @@ function entryFromItems(its, pcOK) {
   const cx2 = pos.reduce((a, p) => a + p[0], 0) / pos.length, cy = pos.reduce((a, p) => a + p[1], 0) / pos.length, r3 = (v) => Math.round(v * 1e3) / 1e3;
   const fxo = (d, p) => ({ type: d.type, s: r3(num(d.s, gs * 1.5) / gs), col: okCol(d.col, FXN[d.type] ? FXN[d.type][1] : "#ffffff"), int: num(d.int, 1), sp: num(d.sp, 1), hid: !!d.hid, ...p });
   const items = toks.map((i) => {
-    const d = i.d, o = { kind: d.kind, nm: str(d.nm, 40), dx: r3((d.x - cx2) / gs), dy: r3((d.y - cy) / gs), wc: r3(num(d.w, gs) / gs), hc: r3(num(d.h, gs) / gs), rot: num(d.rot, 0), shp: d.shp || "round", lay: d.lay || "tok", cl: okCol(d.cl, KC[d.kind] || "#c9a45a"), hp: num(d.hm, 0) || num(d.hp, 0), hm: num(d.hm, 0), lr: d.lr !== false, hid: !!d.hid, lk: !!d.lk, hn: !!d.hn, sh: !!d.sh, lt: num(d.lt, 0), vs: num(d.vs, 0) };
+    const d = i.d, o = { kind: d.kind, nm: str(d.nm, 40), dx: r3((d.x - cx2) / gs), dy: r3((d.y - cy) / gs), wc: r3(num(d.w, gs) / gs), hc: r3(num(d.h, gs) / gs), rot: num(d.rot, 0), shp: d.shp || "round", lay: d.lay || "tok", cl: okCol(d.cl, KC[d.kind] || "#c9a45a"), hp: num(d.hm, 0) || num(d.hp, 0), hm: num(d.hm, 0), lr: d.lr !== false, hid: !!d.hid, lk: !!d.lk, hn: !!d.hn, sh: !!d.sh, lt: num(d.lt, 0), vs: num(d.vs, 0), mo: typeof d.mo === "string" ? d.mo : "t", td: d.td === "all" || d.td === "none" ? d.td : "auto" };
     if (typeof d.img === "string" && d.img) o.img = d.img;
     if (d.iid) o.iid = d.iid;
     if (d.ik) o.ik = d.ik;
@@ -8728,7 +10206,7 @@ function placeEntry(en, x, y, pcOK) {
     }
     n++;
     const col = dm && kind !== "pc" ? "npcs" : "pcs", id = uid(), k = col + "/" + id;
-    const d = { kind, nm: kind === "obj" ? str(o.nm, 40) : uniqueName(str(o.nm, 40) || KN[kind]), x: Math.round(x + num(o.dx, 0) * gs), y: Math.round(y + num(o.dy, 0) * gs), w: Math.round(clamp(num(o.wc, 1), 0.1, 80) * gs), h: Math.round(clamp(num(o.hc, 1), 0.1, 80) * gs), rot: num(o.rot, 0), shp: ["round", "square", "free"].includes(o.shp) ? o.shp : "round", lay: dm && o.lay === "bg" ? "bg" : "tok", cl: okCol(o.cl, KC[kind] || "#c9a45a"), hp: num(o.hm, 0) || num(o.hp, 0), hm: num(o.hm, 0), hid: dm ? !!o.hid : false, lk: !!o.lk, lr: o.lr !== false, hn: !!o.hn, sh: !!o.sh, lt: clamp(num(o.lt, 0), 0, 40), vs: clamp(num(o.vs, 0), 0, 60), own: dm && kind !== "pc" ? null : S.me.id, ts: Date.now() + tsN++ * 1e-3 };
+    const d = { kind, nm: kind === "obj" ? str(o.nm, 40) : uniqueName(str(o.nm, 40) || KN[kind]), x: Math.round(x + num(o.dx, 0) * gs), y: Math.round(y + num(o.dy, 0) * gs), w: Math.round(clamp(num(o.wc, 1), 0.1, 80) * gs), h: Math.round(clamp(num(o.hc, 1), 0.1, 80) * gs), rot: num(o.rot, 0), shp: ["round", "square", "free"].includes(o.shp) ? o.shp : "round", lay: dm && o.lay === "bg" ? "bg" : "tok", cl: okCol(o.cl, KC[kind] || "#c9a45a"), hp: num(o.hm, 0) || num(o.hp, 0), hm: num(o.hm, 0), hid: dm ? !!o.hid : false, lk: !!o.lk, lr: o.lr !== false, hn: !!o.hn, sh: !!o.sh, lt: clamp(num(o.lt, 0), 0, 40), vs: clamp(num(o.vs, 0), 0, 60), mo: /^[tav]{1,3}$/.test(o.mo) ? o.mo : "t", td: o.td === "all" || o.td === "none" ? o.td : "auto", own: dm && kind !== "pc" ? null : S.me.id, ts: Date.now() + tsN++ * 1e-3 };
     if (typeof o.img === "string" && o.img.startsWith("data:image/")) {
       d.img = o.img;
       d.ik = o.ik || uid();
@@ -9261,6 +10739,38 @@ function syncProps() {
   $("#pFxRow").style.display = dm ? "" : "none";
   $("#pLayW").style.display = dm && it.col === "npcs" ? "" : "none";
   $("#pFront").style.display = $("#pBack").style.display = dm ? "" : "none";
+  $("#pMoW").style.display = dm && d.kind !== "obj" ? "" : "none";
+  {
+    const mo = moOf(d);
+    $("#pMoT").checked = mo.t;
+    $("#pMoA").checked = mo.a;
+    $("#pMoV").checked = mo.v;
+    setV($("#pTd"), d.td === "all" || d.td === "none" ? d.td : "auto");
+  }
+  $("#pSg").style.display = it.col === "pcs" ? "" : "none";
+  $("#pSg").classList.toggle("on", !!d.sg);
+  $("#pSvW").hidden = it.col !== "pcs";
+  if (it.col === "pcs") setV($("#pSv"), num(d.sv, SG_V));
+  {
+    const pe = dm && it.col === "npcs";
+    $("#pPat").hidden = !pe;
+    if (pe) {
+      const p = ptOf(d), has = p.pts.length > 0;
+      setV($("#pPatMode"), p.mode);
+      setV($("#pPatSp"), p.sp);
+      setV($("#pPatRg"), p.rg);
+      setV($("#pPatDt"), p.dt);
+      setV($("#pPatSay"), p.say);
+      setV($("#pPatVz"), VZ[p.vz] ? p.vz : "orc");
+      setV($("#pPatHr"), p.hr);
+      setV($("#pSpd"), num(d.spd, 30));
+      $("#pPatWb").checked = p.wb !== false;
+      $("#pPatOn").style.display = has ? "" : "none";
+      $("#pPatClr").style.display = has ? "" : "none";
+      $("#pPatOn").textContent = p.on ? "\u23F8 Pausar" : "\u25B6 Reanudar";
+      $("#pPatInfo").textContent = has ? p.pts.length + " puntos de ruta. " + (d.ao ? "\u26A0 Alertado: no vuelve a patrullar hasta que pulses Calmar." : p.on ? "Patrullando." : "En pausa.") : "Sin ruta: pulsa \xABTrazar ruta\xBB.";
+    }
+  }
 }
 function syncFxPane() {
   const it = item(S.sel), box = $("#fxEdit");
@@ -9452,6 +10962,19 @@ function syncScenePane() {
 }
 function syncTable() {
   {
+    const lb = $("#limBox");
+    lb.hidden = !isDM();
+    if (isDM()) $("#limOn").checked = !ST().limFree;
+  }
+  {
+    const pb = $("#patBox");
+    pb.hidden = !isDM();
+    if (isDM()) {
+      $("#patOn").checked = !ST().patOff;
+      $("#patNs").checked = !ST().stack;
+    }
+  }
+  {
     const wb = $("#wbBox");
     wb.hidden = !isDM();
     if (isDM()) $("#wbOn").checked = !ST().wallsFree;
@@ -9521,6 +11044,60 @@ $("#pImg").onclick = () => {
 $("#pDup").onclick = dupSel;
 $("#pSave").onclick = saveLib;
 $("#pDel").onclick = delSel;
+const moApply = (m) => {
+  const its = selKeys().map(item).filter((i) => i && i.col !== "fx" && isCr(i.col, i.d));
+  for (const i of its) save(i.col, i.id, { mo: m });
+  if (its.length) toast("Movimiento cambiado en " + its.length + (its.length === 1 ? " ficha" : " fichas"), 1800);
+  uiDirty = true;
+};
+const moFromBoxes = () => {
+  let m = ($("#pMoT").checked ? "t" : "") + ($("#pMoA").checked ? "a" : "") + ($("#pMoV").checked ? "v" : "");
+  if (!m) {
+    m = "t";
+    $("#pMoT").checked = true;
+  }
+  return m;
+};
+for (const id of ["#pMoT", "#pMoA", "#pMoV"]) $(id).onchange = () => patchSel({ mo: moFromBoxes() });
+$("#pTd").onchange = (e) => patchSel({ td: e.target.value });
+$("#mMo").onchange = (e) => {
+  if (e.target.value) moApply(e.target.value);
+  e.target.value = "";
+};
+$("#pSg").onclick = toggleSg;
+$("#mSg").onclick = toggleSg;
+$("#pPatRoute").onclick = () => {
+  if (S.sel) setTool("route");
+};
+$("#pPatOn").onclick = () => patToggle(S.sel);
+$("#pPatClr").onclick = () => {
+  const it = item(S.sel);
+  if (it) save(it.col, it.id, { pt: { ...ptOf(it.d), pts: [], on: true }, al: false });
+};
+$("#pPatMode").onchange = (e) => setPt(S.sel, { mode: e.target.value });
+$("#pPatSp").onchange = (e) => setPt(S.sel, { sp: clamp(+e.target.value || 2, 0.2, 12) });
+$("#pPatRg").onchange = (e) => setPt(S.sel, { rg: clamp(+e.target.value || 0, 0, 30) });
+$("#pPatVz").innerHTML = Object.entries(VZ).map(([k, v]) => '<option value="' + k + '">' + v.n + "</option>").join("");
+$("#pPatVz").onchange = (e) => setPt(S.sel, { vz: e.target.value });
+$("#pPatHr").onchange = (e) => setPt(S.sel, { hr: clamp(Math.round(+e.target.value || 0), 0, 60) });
+$("#pSpd").onchange = (e) => patchSel({ spd: clamp(Math.round(+e.target.value || 0), 0, 300) });
+$("#pPatSay").onchange = (e) => setPt(S.sel, { say: e.target.value.slice(0, 90) });
+$("#pPatTest").onclick = () => {
+  const it = item(S.sel);
+  if (it) shoutPlay(it, str(ptOf(it.d).say, 90).trim() || SAY0, true);
+};
+$("#pPatDt").onchange = (e) => setPt(S.sel, { dt: clamp(Math.round(+e.target.value || 0), 0, 99) });
+$("#pSv").onchange = (e) => patchSel({ sv: clamp(Math.round(+e.target.value || 0), 0, 99) });
+$("#pPatWb").onchange = (e) => setPt(S.sel, { wb: e.target.checked });
+$("#limOn").onchange = (e) => {
+  if (isDM()) setInit({ limFree: !e.target.checked });
+};
+$("#patNs").onchange = (e) => {
+  if (isDM()) setInit({ stack: !e.target.checked });
+};
+$("#patOn").onchange = (e) => {
+  if (isDM()) setInit({ patOff: !e.target.checked });
+};
 $("#mDup").onclick = dupSel;
 $("#mDel").onclick = delSel;
 $("#mHide").onclick = () => bulk("hid");
