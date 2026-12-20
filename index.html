@@ -7785,6 +7785,16 @@ function toggleSg() {
   uiDirty = true;
   dirty = true;
 }
+const LKP = /* @__PURE__ */ new Map();
+function aoPos(d) {
+  const ao = d.ao, pj = ao.pk && S.pcs.get(ao.pk);
+  if (pj && !(pj.sg && num(pj.sv, SG_V) > num(ptOf(d).dt, DT_V))) {
+    const p = [num(pj.x, 0), num(pj.y, 0)];
+    if (ao.n) LKP.set(ao.n, p);
+    return p;
+  }
+  return ao.n && LKP.get(ao.n) || [num(ao.x, 0), num(ao.y, 0)];
+}
 const SAY0 = "\xA1Ah\xED! \xA1Alguien est\xE1 ah\xED!";
 const HR_V = 10;
 const PTD = { pts: [], mode: "ping", sp: 2, rg: 4, dt: DT_V, say: SAY0, hr: HR_V, vz: "orc", on: true, rs: true, wb: true };
@@ -8333,13 +8343,13 @@ function shoutListen(ts) {
     if (hr <= 0) continue;
     const pj = S.pcs.get(ao.pk);
     if (!pj) continue;
-    const gs = Math.max(8, num(scAt(d.x, d.y).gs, gsz())), m0 = mapAt(d.x, d.y);
+    const pp = aoPos(d), gs = Math.max(8, num(scAt(d.x, d.y).gs, gsz())), m0 = mapAt(d.x, d.y);
     for (const [oid, o] of S.npcs) {
       if (oid === id || o.kind !== "enemy" || o.ao) continue;
       if (Math.hypot(num(o.x, 0) - num(d.x, 0), num(o.y, 0) - num(d.y, 0)) / gs > hr) continue;
       const m1 = mapAt(o.x, o.y);
       if ((m0 && m0.id) !== (m1 && m1.id)) continue;
-      alertOne(oid, ao.pk, pj);
+      alertOne(oid, ao.pk, { x: pp[0], y: pp[1] });
       toast("\u{1F4E3} " + str(o.nm || "Un enemigo", 20) + " oy\xF3 el grito de " + str(d.nm || "un enemigo", 20) + " y va hacia all\xE1", 3e3);
     }
   }
@@ -8391,7 +8401,7 @@ function orderMove(key, quiet) {
   const it = item(key);
   if (!it || !it.d.ao) return false;
   const d = it.d, ao = d.ao, sc = scAt(d.x, d.y), gs = Math.max(8, num(sc.gs, gsz()));
-  const pj = ao.pk && S.pcs.get(ao.pk), tx = pj ? num(pj.x, 0) : num(ao.x, 0), ty = pj ? num(pj.y, 0) : num(ao.y, 0);
+  const [tx, ty] = aoPos(d);
   const cells = Math.max(0, num(d.spd, 30)) / Math.max(1, num(sc.unit, 5)), left = cells * gs;
   if (left < 1) return false;
   MVR.delete(key);
@@ -8465,8 +8475,8 @@ function orderAll() {
   const l = alertedList();
   let n = 0;
   const dd = (k) => {
-    const it = item(k), ao = it.d.ao, pj = ao.pk && S.pcs.get(ao.pk);
-    return Math.hypot(num(it.d.x, 0) - (pj ? num(pj.x, 0) : num(ao.x, 0)), num(it.d.y, 0) - (pj ? num(pj.y, 0) : num(ao.y, 0)));
+    const it = item(k), p = aoPos(it.d);
+    return Math.hypot(num(it.d.x, 0) - p[0], num(it.d.y, 0) - p[1]);
   };
   l.sort((a, b) => dd(a) - dd(b));
   for (const k of l) MVR.delete(k);
@@ -8527,7 +8537,7 @@ function drawAlerts(c, z) {
   for (const it of L.toks) {
     const d = it.d;
     if (it.col !== "npcs" || !d.ao) continue;
-    const ao = d.ao, pj = ao.pk && S.pcs.get(ao.pk), tx = pj ? num(pj.x, 0) : num(ao.x, 0), ty = pj ? num(pj.y, 0) : num(ao.y, 0);
+    const [tx, ty] = aoPos(d);
     c.save();
     c.setLineDash([8 / z, 7 / z]);
     c.lineWidth = 2.2 / z;
