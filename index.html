@@ -3622,7 +3622,7 @@ const S = {
   boxMode: false,
   snap: true,
   asPlayer: false,
-  pen: { col: "#ff5a4d", w: 4 },
+  pen: { col: "#ff5a4d", w: 4, wk: "" },
   zone: { shape: "circle", col: "#ff9d2e" },
   fog: { mode: "reveal", shape: "brush", size: 2 },
   peers: [],
@@ -3635,7 +3635,10 @@ const S = {
   walls: /* @__PURE__ */ new Map(),
   wd: null,
   wallKind: "wall",
-  showWalls: true
+  showWalls: true,
+  wMode: "free",
+  wFix: false,
+  wLim: false
 };
 const ST = () => S.world.get("state") || { active: null, init: [], turn: -1, round: 1 };
 const curSel = () => S.cur && S.scenes.get(S.cur) || null;
@@ -5444,10 +5447,21 @@ function wsk() {
     if (k === "limit") WSK.limit.push(...sg);
     else if (k === "water") {
       WSK.waterSegs.push(...sg);
-      if (p.length >= 3) WSK.water.push(polyOf(p));
+      if (p.length >= 3) {
+        const pl = polyOf(p);
+        pl.h = !!w.hl;
+        WSK.water.push(pl);
+      }
     } else if (k === "rough") {
-      if (p.length >= 3) WSK.rough.push(polyOf(p));
-    } else if (k === "wall" || k === "door" && !w.open) WSK.real.push(...sg);
+      if (p.length >= 3) {
+        const pl = polyOf(p);
+        pl.h = !!w.hl;
+        WSK.rough.push(pl);
+      }
+    } else if (k === "wall" || k === "door" && !w.open) {
+      WSK.real.push(...sg);
+      if (w.lm) WSK.limit.push(...sg);
+    }
   }
   return WSK;
 }
@@ -5461,8 +5475,12 @@ function inPoly(pl, x, y) {
   return ins;
 }
 const inZone = (list, x, y) => {
-  for (const pl of list) if (inPoly(pl, x, y)) return true;
-  return false;
+  let r = false;
+  for (const pl of list) if (inPoly(pl, x, y)) {
+    if (pl.h) return false;
+    r = true;
+  }
+  return r;
 };
 function moOf(d) {
   const m = typeof d.mo === "string" ? d.mo : "t";
@@ -5612,11 +5630,17 @@ function drawZones(c, z) {
       c.beginPath();
       pl.pts.forEach((q, i) => i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1]));
       c.closePath();
-      c.fillStyle = fill;
-      c.fill();
-      if (!LITE) {
-        c.fillStyle = zonePats()[pk];
-        c.fill();
+      if (!pl.h) {
+        for (const h of list) if (h.h && inPoly(pl, h.pts[0][0], h.pts[0][1])) {
+          h.pts.forEach((q, i) => i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1]));
+          c.closePath();
+        }
+        c.fillStyle = fill;
+        c.fill("evenodd");
+        if (!LITE) {
+          c.fillStyle = zonePats()[pk];
+          c.fill("evenodd");
+        }
       }
       c.lineWidth = 2 / z;
       c.setLineDash([9 / z, 6 / z]);
@@ -5642,6 +5666,15 @@ function drawWalls(c, z) {
     c.beginPath();
     p.forEach((q, i) => i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1]));
     c.stroke();
+    if (w.lm && (k === "wall" || k === "door") && !(k === "door" && w.open)) {
+      c.save();
+      c.strokeStyle = WK.limit[1];
+      c.lineWidth = 1.8 / z;
+      c.globalAlpha = 1;
+      c.setLineDash([7 / z, 7 / z]);
+      c.stroke();
+      c.restore();
+    }
   }
   c.setLineDash([]);
   c.globalAlpha = 1;
@@ -5663,9 +5696,25 @@ function drawWalls(c, z) {
       c.fill();
     }
   }
+  if (act && act.type === "wdraw" && act.moved) {
+    const p = wdShape(act);
+    c.strokeStyle = WK[S.wallKind][1];
+    c.lineWidth = 3.5 / z;
+    c.lineJoin = "round";
+    c.lineCap = "round";
+    c.beginPath();
+    p.forEach((q, i) => i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1]));
+    c.stroke();
+    c.fillStyle = "#fff";
+    for (const q of p) {
+      c.beginPath();
+      c.arc(q[0], q[1], 3.5 / z, 0, 7);
+      c.fill();
+    }
+  }
   c.restore();
 }
-function wallSnap(w) {
+function wallSnap(w, noGrid) {
   let best = null, bd = 12 / S.view.z;
   for (const [, wl] of S.walls) for (const q of wl.pts || []) {
     const d = Math.hypot(q[0] - w.x, q[1] - w.y);
@@ -5682,7 +5731,7 @@ function wallSnap(w) {
     }
   }
   if (best) return { x: best[0], y: best[1] };
-  if (S.snap) return snapPt(w.x, w.y);
+  if (S.snap && !noGrid) return snapPt(w.x, w.y);
   return { x: Math.round(w.x), y: Math.round(w.y) };
 }
 let wdLast = 0, wdDone = 0;
@@ -5705,6 +5754,109 @@ function wallClick(w) {
   dirty = true;
   if (S.wd.pts.length > 2 && pt[0] === first[0] && pt[1] === first[1]) finishWall();
 }
+function dpSimp(p, eps) {
+  if (p.length < 3) return p.slice();
+  const keep = new Uint8Array(p.length);
+  keep[0] = keep[p.length - 1] = 1;
+  const st = [[0, p.length - 1]];
+  while (st.length) {
+    const [a, b] = st.pop();
+    let md = 0, mi = -1;
+    for (let i = a + 1; i < b; i++) {
+      const d = segDist(p[i][0], p[i][1], p[a][0], p[a][1], p[b][0], p[b][1]);
+      if (d > md) {
+        md = d;
+        mi = i;
+      }
+    }
+    if (mi >= 0 && md > eps) {
+      keep[mi] = 1;
+      st.push([a, mi], [mi, b]);
+    }
+  }
+  return p.filter((_, i) => keep[i]);
+}
+function wdShape(a) {
+  const z = S.view.z, free = !(a.line || (a.kind || S.wallKind) === "door" || S.wFix), f0 = a.pts[0] || [a.a[0], a.a[1]], fs = wallSnap({ x: f0[0], y: f0[1] }, free), first = [Math.round(fs.x), Math.round(fs.y)], e = wallSnap(a.b, free), last = [Math.round(e.x), Math.round(e.y)];
+  let p;
+  if (a.line || (a.kind || S.wallKind) === "door") p = [first, last];
+  else if (!S.wFix) {
+    let raw = a.pts.map((q) => [q[0], q[1]]);
+    raw = raw.map((q, i) => i && i < raw.length - 1 ? [(raw[i - 1][0] + q[0] * 2 + raw[i + 1][0]) / 4, (raw[i - 1][1] + q[1] * 2 + raw[i + 1][1]) / 4] : q);
+    let eps = Math.max(1.6 / z, 1);
+    p = dpSimp(raw, eps);
+    while (p.length > 300) {
+      eps *= 1.5;
+      p = dpSimp(raw, eps);
+    }
+    p[0] = first;
+    p[p.length - 1] = last;
+    return p.map((q) => [Math.round(q[0]), Math.round(q[1])]).filter((q, i, A) => !i || q[0] !== A[i - 1][0] || q[1] !== A[i - 1][1]);
+  } else {
+    p = dpSimp(a.pts.map((q) => [q[0], q[1]]), Math.max(5 / z, gsz() * 0.1));
+    p[0] = first;
+    p[p.length - 1] = last;
+  }
+  if (p.length > 2) {
+    const md = Math.max(10 / z, gsz() * 0.3), m = [p[0]];
+    for (let i = 1; i < p.length; i++) {
+      const q = m[m.length - 1], c = p[i], last2 = i === p.length - 1;
+      if (Math.hypot(c[0] - q[0], c[1] - q[1]) < md && m.length > 1 && !last2) {
+        m[m.length - 1] = [(q[0] + c[0]) / 2, (q[1] + c[1]) / 2];
+      } else if (last2 && m.length > 1 && Math.hypot(c[0] - q[0], c[1] - q[1]) < md) {
+        m.pop();
+        m.push(c);
+      } else m.push(c);
+    }
+    p = m;
+  }
+  const out = [p[0].slice()];
+  for (let i = 1; i < p.length; i++) {
+    let x = p[i][0], y = p[i][1];
+    const q = out[out.length - 1], dx = x - q[0], dy = y - q[1];
+    if (i < p.length - 1 || !wallSnapHit(a.b)) {
+      if (Math.abs(dy) < Math.abs(dx) * 0.09) y = q[1];
+      else if (Math.abs(dx) < Math.abs(dy) * 0.09) x = q[0];
+    }
+    out.push([Math.round(x), Math.round(y)]);
+  }
+  const r = [out[0]];
+  for (let i = 1; i < out.length; i++) if (out[i][0] !== r[r.length - 1][0] || out[i][1] !== r[r.length - 1][1]) r.push(out[i]);
+  return r;
+}
+function penToWall(a, shift) {
+  const k = S.pen.wk, f = a.pts[0], q = wallSnap({ x: f[0], y: f[1] }), last = a.pts[a.pts.length - 1];
+  const a2 = { a: [Math.round(q.x), Math.round(q.y)], pts: a.pts.map((p) => [p[0], p[1]]), b: { x: last[0], y: last[1] }, line: !!shift, kind: k };
+  const pts = wdShape(a2);
+  let len = 0;
+  for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  if (pts.length < 2 || len * S.view.z < 8) {
+    dirty = true;
+    return;
+  }
+  S.wd = { k, pts };
+  finishWall();
+}
+function wallSnapHit(w) {
+  let bd = 12 / S.view.z;
+  for (const [, wl] of S.walls) for (const q of wl.pts || []) if (Math.hypot(q[0] - w.x, q[1] - w.y) < bd) return true;
+  return false;
+}
+function endWallDraw(a) {
+  if (!a.moved) {
+    wallClick(a.w0);
+    return;
+  }
+  const pts = wdShape(a);
+  let len = 0;
+  for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  if (pts.length < 2 || len * S.view.z < 8) {
+    dirty = true;
+    return;
+  }
+  S.wd = { k: S.wallKind, pts };
+  finishWall();
+}
 function finishWall() {
   const d = S.wd;
   S.wd = null;
@@ -5715,7 +5867,7 @@ function finishWall() {
     const a = d.pts[0], b = d.pts[d.pts.length - 1];
     if (a[0] !== b[0] || a[1] !== b[1]) d.pts.push([a[0], a[1]]);
   }
-  save("walls", uid(), { pts: d.pts, k: d.k, open: false, ts: Date.now() }, { replace: true });
+  save("walls", uid(), { pts: d.pts, k: d.k, open: false, ts: Date.now(), ...S.wLim && (d.k === "wall" || d.k === "door") ? { lm: true } : {} }, { replace: true });
 }
 function hitWall(w) {
   const tol = 10 / S.view.z;
@@ -6771,7 +6923,18 @@ function drawAction(c, z, sc) {
       drawMove(c, { x: b0.x, y: b0.y }, { x: num(it.d.x, 0), y: num(it.d.y, 0) }, z, m ? m.s : sc, isCr(it.col, it.d) ? it.d : null);
     }
   } else if (act.type === "pen") {
-    drawDrawing(c, { t: "pen", pts: act.pts, col: S.pen.col, w: S.pen.w }, z, sc);
+    if (S.pen.wk && isDM() && act.pts.length > 1) {
+      const l = act.pts[act.pts.length - 1], q = wallSnap({ x: act.pts[0][0], y: act.pts[0][1] }), p = wdShape({ a: [Math.round(q.x), Math.round(q.y)], pts: act.pts, b: { x: l[0], y: l[1] }, line: !!act.line, kind: S.pen.wk });
+      c.save();
+      c.strokeStyle = WK[S.pen.wk][1];
+      c.lineWidth = 3.5 / z;
+      c.lineJoin = "round";
+      c.lineCap = "round";
+      c.beginPath();
+      p.forEach((v, i) => i ? c.lineTo(v[0], v[1]) : c.moveTo(v[0], v[1]));
+      c.stroke();
+      c.restore();
+    } else drawDrawing(c, { t: "pen", pts: act.pts, col: S.pen.col, w: S.pen.w }, z, sc);
   } else if (act.type === "zone") {
     drawDrawing(c, { t: S.zone.shape, x: act.a.x, y: act.a.y, x2: act.b.x, y2: act.b.y, col: S.zone.col }, z, sc);
   } else if (act.type === "box" && !(act.rb && act.tap)) {
@@ -7190,7 +7353,12 @@ cv.addEventListener("pointerdown", (e) => {
     return;
   }
   if (tool === "wall" && isDM()) {
-    wallClick(w);
+    if (S.wd) {
+      wallClick(w);
+      return;
+    }
+    const q = wallSnap(w);
+    act = { type: "wdraw", a: [Math.round(q.x), Math.round(q.y)], pts: [[w.x, w.y]], w0: w, px: p.x, py: p.y, moved: false, b: w, line: S.wMode === "line" !== !!e.shiftKey };
     return;
   }
   if (tool === "route" && isDM()) {
@@ -7391,10 +7559,19 @@ cv.addEventListener("pointermove", (e) => {
       sendPresence(w, [Math.round(act.a.x), Math.round(act.a.y), Math.round(w.x), Math.round(w.y)]);
     }
   } else if (act.type === "pen") {
+    act.line = !!e.shiftKey;
     const l = act.pts[act.pts.length - 1];
     if (Math.hypot(w.x - l[0], w.y - l[1]) > 4 / S.view.z && act.pts.length < 500) {
       act.pts.push([Math.round(w.x), Math.round(w.y)]);
     }
+    dirty = true;
+  } else if (act.type === "wdraw") {
+    if (!act.moved && Math.hypot(p.x - act.px, p.y - act.py) < 6) return;
+    act.moved = true;
+    act.b = w;
+    act.line = S.wMode === "line" !== !!e.shiftKey;
+    const l = act.pts[act.pts.length - 1];
+    if (Math.hypot(w.x - l[0], w.y - l[1]) > 3 / S.view.z && act.pts.length < 3e3) act.pts.push([w.x, w.y]);
     dirty = true;
   } else if (act.type === "zone" || act.type === "calib" || act.type === "fogrect") {
     act.b = w;
@@ -7426,6 +7603,8 @@ function endPtr(e) {
   } else if (a.type === "drag" && a.moved) {
     const it = item(a.k);
     if (it) save(it.col, it.id, { x: it.d.x, y: it.d.y });
+  } else if (a.type === "wdraw") {
+    endWallDraw(a);
   } else if (a.type === "ruler") {
     sendPresence(a.b, null);
   } else if (a.type === "box" && a.rb && a.tap) {
@@ -7447,6 +7626,8 @@ function endPtr(e) {
       }
       if (S.multi.size > 1) toast(S.multi.size + " seleccionados", 1400);
     }
+  } else if (a.type === "pen" && S.pen.wk && isDM()) {
+    penToWall(a, e.shiftKey);
   } else if (a.type === "pen") {
     if (S.me.id !== void 0) save("draw", uid(), { t: "pen", pts: a.pts, col: S.pen.col, w: S.pen.w, by: S.me.id, ts: Date.now() }, { replace: true });
   } else if (a.type === "zone") {
@@ -7619,7 +7800,8 @@ function openCtx(px, py, w) {
     const d = tg.d, k = WK[d.k] ? d.k : "wall";
     title = "\u{1F9F1} " + WK[k][0];
     if (k === "door") items.push({ t: d.open ? "\u{1F6AA}  Cerrar la puerta" : "\u{1F6AA}  Abrir la puerta", fn: () => save("walls", tg.id, { open: !d.open }) });
-    for (const kk of Object.keys(WK)) if (kk !== k) items.push({ t: "\u21AA  Cambiar a: " + WK[kk][0], fn: () => save("walls", tg.id, { k: kk, open: false }) });
+    if (k === "wall" || k === "door") items.push({ t: d.lm ? "\u{1F6A7}  Quitar el l\xEDmite (que los enemigos lo pasen)" : "\u{1F6A7}  Combinar con limitante (nadie lo pasa)", fn: () => save("walls", tg.id, { lm: !d.lm }) });
+    for (const kk of Object.keys(WK)) if (kk !== k) items.push({ t: "\u21AA  Cambiar a: " + WK[kk][0], fn: () => save("walls", tg.id, { k: kk, open: false, lm: false }) });
     sep();
     items.push({ t: "\u{1F5D1}  Eliminar", danger: 1, fn: () => del("walls", tg.id) });
   } else if (tg.t === "draw") {
@@ -9886,7 +10068,17 @@ function renderOpts() {
       if (S.wd) S.wd.k = k;
       renderOpts();
     } })),
-    E("span", { text: "Clic: poner puntos \xB7 doble clic o clic derecho: terminar \xB7 Enter: terminar \xB7 Esc: cancelar \xB7 Agua y terreno dif\xEDcil: cierra el contorno" }),
+    E("label", { class: "chk", style: "margin:0", title: "El muro o la puerta tambi\xE9n limita el paso de enemigos y de todos los que no vuelan, adem\xE1s de tapar la luz y la vista" }, E("input", { type: "checkbox", checked: S.wLim, onchange: (ev) => {
+      S.wLim = ev.target.checked;
+    } }), "\u{1F6A7} + Limitante"),
+    E("button", { class: "on", text: S.wMode === "line" ? "\u{1F4CF} L\xEDnea recta" : "\u270F\uFE0F A mano", title: "Cambia c\xF3mo dibujas al arrastrar (Shift lo invierte mientras dibujas)", onclick: () => {
+      S.wMode = S.wMode === "line" ? "free" : "line";
+      renderOpts();
+    } }),
+    E("label", { class: "chk", style: "margin:0", title: "Convierte tu trazo en l\xEDneas rectas y esquinas limpias" }, E("input", { type: "checkbox", checked: S.wFix, onchange: (ev) => {
+      S.wFix = ev.target.checked;
+    } }), "Enderezar"),
+    E("span", { text: "Arrastra para dibujar el muro como con el l\xE1piz y suelta (Shift: l\xEDnea recta) \xB7 Clic: ir poniendo puntos \xB7 Enter o clic derecho: terminar \xB7 Esc: cancelar \xB7 Agua y terreno dif\xEDcil: se cierran solos" }),
     E("label", { class: "chk", style: "margin:0" }, E("input", { type: "checkbox", checked: S.showWalls, onchange: (ev) => {
       S.showWalls = ev.target.checked;
       dirty = true;
@@ -9946,7 +10138,25 @@ function renderOpts() {
       E("label", { style: "margin:0" }, "Detecci\xF3n ", E("input", { type: "number", min: 0, max: 99, step: 1, value: p.dt, style: "width:60px", onchange: (ev) => setPt(rt.k, { dt: clamp(Math.round(+ev.target.value || 0), 0, 99) }) }))
     );
   } else if (t === "ruler") bar.append("Arrastra para medir distancias. Los dem\xE1s ven tu regla.");
-  else if (t === "pen") bar.append("Color", colIn(() => S.pen.col, (v) => S.pen.col = v), "Grosor", E("select", { onchange: (ev) => S.pen.w = +ev.target.value }, [2, 4, 8, 14].map((n) => E("option", { value: n, selected: S.pen.w === n, text: n + " px" }))), E("button", { text: isDM() ? "Borrar todos los dibujos" : "Borrar mis dibujos", onclick: clearDrawings }));
+  else if (t === "pen") bar.append(
+    "Color",
+    colIn(() => S.pen.col, (v) => S.pen.col = v),
+    "Grosor",
+    E("select", { onchange: (ev) => S.pen.w = +ev.target.value }, [2, 4, 8, 14].map((n) => E("option", { value: n, selected: S.pen.w === n, text: n + " px" }))),
+    E("button", { text: isDM() ? "Borrar todos los dibujos" : "Borrar mis dibujos", onclick: clearDrawings }),
+    ...isDM() ? [
+      E("span", { text: "\xB7 Lo que dibujes se vuelve:" }),
+      E("select", { title: "Con esto el l\xE1piz crea muros en vez de dibujos", onchange: (ev) => {
+        S.pen.wk = ev.target.value;
+        renderOpts();
+      } }, [["", "\u270F\uFE0F Solo un dibujo"], ...Object.entries(WK).map(([k, [n]]) => [k, "\u{1F9F1} " + n])].map(([k, n]) => E("option", { value: k, selected: (S.pen.wk || "") === k, text: n }))),
+      ...S.pen.wk ? [E("label", { class: "chk", style: "margin:0" }, E("input", { type: "checkbox", checked: S.wLim, onchange: (ev) => {
+        S.wLim = ev.target.checked;
+      } }), "\u{1F6A7} + Limitante"), E("label", { class: "chk", style: "margin:0" }, E("input", { type: "checkbox", checked: S.wFix, onchange: (ev) => {
+        S.wFix = ev.target.checked;
+      } }), "Enderezar"), E("span", { text: "Shift: l\xEDnea recta" })] : []
+    ] : []
+  );
   else if (t === "zone") bar.append(...[["circle", "C\xEDrculo"], ["cone", "Cono"], ["line", "L\xEDnea"], ["rect", "Cuadro"]].map(([id, n]) => E("button", { class: S.zone.shape === id ? "on" : "", text: n, onclick: () => {
     S.zone.shape = id;
     renderOpts();
