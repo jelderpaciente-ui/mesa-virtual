@@ -24,9 +24,9 @@ cada=lambda n,paso,**k:{'t':'cada',**suelto(n),'cada':paso,**k}
 T=[]
 def tira(id,nombre,g,paso,an,capas,modo='prop',R=1,z=0,**k): T.append(dict(id=id,nombre=nombre,g=g,paso=paso,an=an,capas=capas,modo=modo,R=R,z=z,**k))
 # --- vias
-tira('rieles','Vía de tren','via','libre',1.4,[cada('dur',.4,giro=2,so=.05),dob(tramo('riel'),co=.3)],R=2)
-tira('rieles_viejos','Vía oxidada','via','libre',1.4,[cada('durv',.43,giro=7,corre=.05,so=.05),dob(tramo('rielv'),co=.3)],R=2)
-tira('via_elevada','Puente con vía','via','puente',2.2,[dob(tramo('caba')),cada('dur',.4,giro=1),dob('riel',co=.3)],R=2.4,so=.16)
+tira('rieles','Vía de tren','via','libre',1.4,[cada('dur',.4,giro=2,so=.05),dob(tramo('riel'),co=.3)],R=2,cruza=1,Rm=1.25)
+tira('rieles_viejos','Vía oxidada','via','libre',1.4,[cada('durv',.43,giro=7,corre=.05,so=.05),dob(tramo('rielv'),co=.3)],R=2,cruza=1,Rm=1.25)
+tira('via_elevada','Puente con vía','via','puente',2.2,[dob(tramo('caba')),cada('dur',.4,giro=1),dob('riel',co=.3)],R=2.4,so=.16,Rm=1.5)
 # --- alfombras
 for c,n in(('roja','roja'),('azul','azul'),('verde','verde'),('morada','morada'),('negra','negra'),('arena','del desierto')):
     a=pon('alf_'+c,ab('t_alf_'+c),1.2,1.6);p=pon('alf_'+c+'_p',ab(f't_alf_{c}_p'),.62,1.6);tira('alfombra_'+c,'Alfombra '+n,'alf','libre',1.6,[dob(a,p=p,ent=1)],R=1.1,so=.035,une=1)
@@ -53,7 +53,7 @@ tira('cerca','Cerca de troncos','bar','tope',.2,[dob(tramo('cvig'),co=.4),cada('
 tira('reja','Reja de hierro','bar','tope',.15,[dob(tramo('rejh')),cada('poshi',2,orilla=.06)],R=.4,z=2,so=.09,linea=1)
 tira('cuerda','Cuerda con postes','bar','dificil',.15,[dob(tramo('cuer'),co=.2),cada('pos',1.8,orilla=.09)],R=.5,z=2,so=.08,linea=1)
 # --- terreno
-tira('grieta','Grieta o abismo','ter','abismo',2.3,[dob(cose('grie',4),punta='aguda')],R=1.2,z=0,ep=.72)
-tira('desnivel','Desnivel de roca','ter','tope',1.1,[dob(cose('desl',4),punta='aguda')],R=.9,z=0,ep=.8)
+tira('grieta','Grieta o abismo','ter','abismo',2.3,[fun('roca_de_cueva',3.2,hoyo=1,punta='aguda',tono=[1.08,1.0,.92]),{'t':'orla','i':tramo('orr'),'piedra':1}],R=1.2,z=0,ep=.8)
+tira('desnivel','Desnivel de roca','ter','tope',1.1,[dob(cose('desl',4),punta='aguda')],R=.9,z=0,ep=.8,une=1)
 json.dump({'grupos':[['via','Vías'],['alf','Alfombras largas'],['esc','Escaleras'],['pue','Puentes y pasarelas'],['cam','Caminos'],['bar','Barandas y cercas'],['ter','Terreno']],'imagenes':IM,'tiras':T},open(D+'/lista.json','w'),ensure_ascii=False,separators=(',',':'))
 print(len(T),'tiras',sum(os.path.getsize(f) for f in glob.glob(D+'/*'))//1024,'KB')

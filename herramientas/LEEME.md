@@ -47,3 +47,5 @@ La herramienta **Caminos** del Taller (vías, alfombras largas, escaleras, puent
 Para agregar uno: dibuja su tramo en `3d/tiras.py` (`python3 tiras.py L 40 170 nombre`) o en `3d/alfombras.py`, agrega su línea en `tiras_lista.py` y corre `python3 tiras_lista.py`. Las paredes a mano salen solas de cada material.
 
 Para que dos iguales se junten: `fun('tierra',4)` en vez de `dob(...)` hace una sola superficie con un suelo del Taller (tierra, arena); `une=1` corta donde se encuentran (adoquín, alfombras, puentes). La orilla de pasto sale de `3d/orla.py`.
+
+Piezas de la paleta que valen como trazos y se funden con lo dibujado: rieles (tabla `RI`) y abismos (tabla `HO`), al principio de `taller/tiras.js`. En `RI` van sus líneas en casillas desde el centro de la pieza; con 0 la pieza se queda como imagen y solo se engancha por las puntas. `cruza=1` hace los cruces y desvíos de las vías; `hoyo=1` dibuja un abismo.

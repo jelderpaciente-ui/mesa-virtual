@@ -99,8 +99,13 @@ def desl(R):
         y=-.42+float(ondas(np.array(x),9))+R.normal(-.01,.05);sd=int(R.integers(9999));r=R.uniform(.035,.12);k=int(R.integers(3))
         for dd in(-4,0,4):
             if abs(x+dd)<2.6: col(rock(sd,r,RC(k),(x+dd,y,.02),4),np.random.default_rng(sd))
+def orr(R): # piedras sueltas en el borde de un abismo, repetibles
+    for x in R.uniform(-2,2,95):
+        y=R.normal(0,.085)+.03*math.sin(x*PI)+.04*math.sin(x*PI*1.5+1);r=float(np.clip(R.gamma(3,.017),.022,.13));sd=int(R.integers(9999));k=int(R.integers(3))
+        for dd in(-4,0,4):
+            if abs(x+dd)<2.35: col(rock(sd,r,RC(k),(x+dd,y,.0),4),np.random.default_rng(sd))
 S_=[('s_dur%d'%i,.34,1.6,durm(0)) for i in range(8)]+[('s_durv%d'%i,.34,1.6,durm(1)) for i in range(8)]+[('s_tab%d'%i,.26,1.5,tabl) for i in range(12)]+[('s_pos%d'%i,.34,.34,pos) for i in range(3)]+[('s_posc%d'%i,.34,.34,posc) for i in range(3)]+[('s_poscer%d'%i,.34,.34,poscer) for i in range(3)]+[('s_poshi%d'%i,.34,.34,poshi) for i in range(1)]+[('s_losa%d'%i,.9,1.2,losa_) for i in range(8)]
-L_=[('t_riel',4,1.2,rie(0)),('t_rielv',4,1.2,rie(1)),('t_largs',4,1.2,largs),('t_caba',4,2.4,cab),('t_escm',2.24,1.6,escm),('t_escp',2.4,2.2,escp),('t_escb',2.52,2.2,escb),('t_colg',4,1.6,colg),('t_ppie',4,2.3,ppie),('t_adoq',4,2,adoq),('t_pmet',2,1.5,pmet),('t_bvig',4,.3,bvig),('t_cvig',4,.3,cvig),('t_rejh',4,.3,rejh),('t_cuer',4,.2,cuer)]
+L_=[('t_riel',4,1.2,rie(0)),('t_rielv',4,1.2,rie(1)),('t_largs',4,1.2,largs),('t_caba',4,2.4,cab),('t_escm',2.24,1.6,escm),('t_escp',2.4,2.2,escp),('t_escb',2.52,2.2,escb),('t_colg',4,1.6,colg),('t_ppie',4,2.3,ppie),('t_adoq',4,2,adoq),('t_pmet',2,1.5,pmet),('t_bvig',4,.3,bvig),('t_cvig',4,.3,cvig),('t_rejh',4,.3,rejh),('t_cuer',4,.2,cuer),('t_orr',4,.7,orr)]
 G_=[('t_grie',4.6,2.6,grie),('t_desl',4.6,1.8,desl)]
 if __name__=='__main__':
     q=sys.argv[1];spp=int(sys.argv[2]);ppu=int(sys.argv[3]);so=set(sys.argv[4:]);l=dict(S=S_,L=L_,G=G_)[q];l=[x for x in l if not so or x[0] in so]

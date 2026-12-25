@@ -40,9 +40,9 @@ function encima(){
     if(sel.size===1){gs.fillStyle='#fff';for(const[a,b]of[[-1,-1],[1,-1],[1,1],[-1,1]]){gs.beginPath();gs.arc(a*w*V.z/2,b*h*V.z/2,6*dpr,0,7);gs.fill();gs.stroke()}
       gs.beginPath();gs.moveTo(0,-h*V.z/2);gs.lineTo(0,-h*V.z/2-26*dpr);gs.stroke();gs.beginPath();gs.arc(0,-h*V.z/2-26*dpr,7*dpr,0,7);gs.fillStyle=F;gs.fill()}gs.restore()}
   if(ar&&ar.caja){const c=ar.caja;caja(c.x,c.y,c.w,c.h,F,Z)}
-  if(ar&&ar.trazo&&!ar.mano){const n=ar.tn,r=T.armaTrazo(n,ar.trazo,ar.top);if(r){gs.globalAlpha=.9;const v=r.quita.map(i=>T.E.obj[i]);T.pintaTiras(gs,[[r.o]],V,V.z,[cs.width,cs.height]);gs.globalAlpha=1;if(T.linea2(r.o).ce){const q=T.trazoMapa(r.o)[0];gs.beginPath();gs.arc((q[0]-V.x)*V.z,(q[1]-V.y)*V.z,9*dpr,0,7);gs.strokeStyle='#fff';gs.lineWidth=3*dpr;gs.stroke()}}}
+  if(ar&&ar.trazo&&!ar.mano){const n=ar.tn,r=T.armaTrazo(n,ar.trazo,ar.top);if(r){const jun=[...T.trazosDe(n).filter(e=>!r.quita.includes(e[0])).map(e=>e[1]),r.o];T.pintaTiras(gs,[jun],V,V.z,[cs.width,cs.height]);if(T.linea2(r.o).ce){const q=T.trazoMapa(r.o)[0];gs.beginPath();gs.arc((q[0]-V.x)*V.z,(q[1]-V.y)*V.z,9*dpr,0,7);gs.strokeStyle='#fff';gs.lineWidth=3*dpr;gs.stroke()}}}
   if(pun&&!ar?.mano){const[x,y]=pun;const nt=her==='tra'?O.tira:her==='mur'&&O.modoM==='mano'?'tira_muro_'+O.mat:null;if(nt&&!ar){const e=T.engancha(nt,x,y),q=e?e.p:[x,y],d=T.tiraDef(nt),R=Math.max(5*dpr,(d?d.an*(nt===O.tira?anT():1):1)*V.z/2);gs.beginPath();gs.arc((q[0]-V.x)*V.z,(q[1]-V.y)*V.z,R,0,7);gs.strokeStyle=e?'#fff':F;gs.lineWidth=(e?3:2)*dpr;gs.stroke();if(e){gs.fillStyle=Z;gs.fill()}}
-    if(her==='pie'&&O.pieza){const p=T.pieza(O.pieza);if(p&&p.r.ok){const q=posPieza(x,y);gs.globalAlpha=.75;T.sello(gs,p,(q[0]-V.x)*V.z,(q[1]-V.y)*V.z,+$('pr').value,$('ps').value/100,0,V.z,0);gs.globalAlpha=1}}
+    if(her==='pie'&&O.pieza){const p=T.pieza(O.pieza);if(p&&p.r.ok){const q=posPieza(x,y);gs.globalAlpha=.75;T.sello(gs,p,(q[0]-V.x)*V.z,(q[1]-V.y)*V.z,q[2]??+$('pr').value,$('ps').value/100,0,V.z,0);gs.globalAlpha=1}}
     if(her==='mur'&&O.modoM!=='mano'){const c=O.modoM==='sala'||O.modoM==='lin'?F:'#fff';if(!ar?.caja)caja(Math.floor(x),Math.floor(y),1,1,c,Z)}
     if(her==='sue'&&O.modoS==='pin'){const b=$('sg').value/2;caja(Math.round((x-b/2)*2)/2,Math.round((y-b/2)*2)/2,b,b,F)}
     if(her==='liq'){if(O.modoL==='rio')caja(Math.floor(x/2)*2,Math.floor(y/2)*2,2,2,F,Z);else{const b=O.modoL==='quita'?1:+$('lg').value;caja(Math.round(x/2)*2-b,Math.round(y/2)*2-b,b*2,b*2,F,Z)}}
@@ -54,7 +54,7 @@ function barra(){const b=$('bar');if(her!=='sel'||!sel.size||ar){b.hidden=true;r
 
 /* ---- ratón y dedos ---- */
 let ar=null;const dedos=new Map();let pinza=null,espacio=false;
-const posPieza=(x,y)=>{if(!iman)return[x,y];const[w,h]=T.medida(O.pieza),s=$('ps').value/100,q=(v,l)=>Math.round(l*s)%2?Math.floor(v)+.5:Math.round(v);return[q(x,w),q(y,h)]};
+const posPieza=(x,y)=>{const u=T.arrimaVia({n:O.pieza,x,y,r:+$('pr').value,s:$('ps').value/100},null,true);if(u)return[u.x,u.y,u.r];if(!iman)return[x,y];const[w,h]=T.medida(O.pieza),s=$('ps').value/100,q=(v,l)=>Math.round(l*s)%2?Math.floor(v)+.5:Math.round(v);return[q(x,w),q(y,h)]};
 const toca=(x,y)=>{const E=T.E,L=Object.entries(E.obj).map(([id,o],i)=>[o.z??T.altura(o.n),o.o||0,i,id,o]).sort((a,b)=>b[0]-a[0]||b[1]-a[1]||b[2]-a[2]);let grande=null;
   for(const[,,,id,o]of L){if(o.p){if(T.sobreTrazo(o,x,y,4*dpr/V.z).toca)return id;continue}const[w,h]=cont(o),a=-o.r*Math.PI/180,dx=x-o.x,dy=y-o.y,u=dx*Math.cos(a)-dy*Math.sin(a),v=dx*Math.sin(a)+dy*Math.cos(a),m=5*dpr/V.z;if(Math.abs(u)<w/2+m&&Math.abs(v)<h/2+m){if(w*h<30)return id;grande=grande||id}}return grande};
 const asa=(x,y)=>{if(sel.size!==1)return null;const o=T.E.obj[[...sel][0]];if(!o)return null;const[w,h]=cont(o),a=o.r*Math.PI/180,R=11*dpr/V.z,pt=(u,v)=>[o.x+u*Math.cos(a)-v*Math.sin(a),o.y+u*Math.sin(a)+v*Math.cos(a)];
@@ -71,7 +71,7 @@ cv.addEventListener('pointerdown',e=>{if(!T.E)return;cv.focus({preventScroll:tru
   if(marca){ar.zona=true}
   else if(her==='sel'){const h=asa(...p);if(h){const o=T.E.obj[[...sel][0]];ar.asa=h;ar.o={...o};ar.d=Math.hypot(p[0]-o.x,p[1]-o.y)}
     else{const id=toca(...p);if(id){if(e.shiftKey){sel.has(id)?sel.delete(id):sel.add(id)}else if(!sel.has(id))sel=new Set([id]);ar.mueve=new Map([...sel].map(i=>[i,{...T.E.obj[i]}]))}else{if(!e.shiftKey)sel.clear();ar.lazo=true}}muestraUno()}
-  else if(her==='pie'){if(!O.pieza){avisa('Elige una pieza en el panel.')}else{const q=posPieza(...p);T.pone(O.pieza,q[0],q[1],{r:$('pa').checked?Math.random()*360:+$('pr').value,s:$('ps').value/100});ar.cambio=true}}
+  else if(her==='pie'){if(!O.pieza){avisa('Elige una pieza en el panel.')}else{const q=posPieza(...p);T.pone(O.pieza,q[0],q[1],{r:q[2]??($('pa').checked?Math.random()*360:+$('pr').value),s:$('ps').value/100});ar.cambio=true}}
   else if(her==='tra'||her==='mur'&&O.modoM==='mano'){const p0=iman?[Math.round(p[0]*2)/2,Math.round(p[1]*2)/2]:p;ar.tn=her==='tra'?O.tira:'tira_muro_'+O.mat;ar.trazo=[p0];ar.top={an:her==='tra'?anT():1,recta:her==='tra'&&O.modoT==='recta'};if(!T.tiraDef(ar.tn)){ar.trazo=null;avisa('Elige qué quieres trazar.')}else T.tiraCarga(ar.tn)}
   else if(her==='mur'){if(O.modoM==='lin'){ar.cel=[Math.floor(p[0]),Math.floor(p[1])]}else if(O.modoM!=='sala'){let m=T.hueco(p[0],p[1],O.modoM==='x'?'':O.modoM);if(m&&m.startsWith('no hay'))m=T.huecoTira(p[0],p[1],O.modoM==='x'?'':O.modoM);if(m)avisa(m.startsWith('no hay')?'Toca encima de una pared.':m.includes('recta')?'Las puertas y ventanas van en tramos rectos, no en esquinas.':'Este material no trae esa abertura.')}}
   else if(her==='sue'&&O.modoS==='pin')pincelS(p,p);
@@ -87,7 +87,7 @@ cv.addEventListener('pointermove',e=>{if(!T.E)return;if(dedos.has(e.pointerId))d
   else if(her==='sel'){
     if(ar.asa==='r'){let r=Math.atan2(p[1]-ar.o.y,p[0]-ar.o.x)*180/Math.PI+90;if(e.shiftKey||iman)r=Math.round(r/15)*15;cambia([...sel][0],{r:Math.round((r+360)%360*10)/10})}
     else if(ar.asa==='s'){const s=ar.o.s*Math.hypot(p[0]-ar.o.x,p[1]-ar.o.y)/Math.max(.05,ar.d);cambia([...sel][0],{s:Math.round(Math.min(6,Math.max(.1,s))*100)/100})}
-    else if(ar.mueve){if(ar.ya||Math.hypot(p[0]-a,p[1]-b)*V.z>4*dpr){ar.ya=true;for(const[id,o]of ar.mueve){let x=o.x+p[0]-a,y=o.y+p[1]-b;if(iman){x=Math.round(x*2)/2;y=Math.round(y*2)/2}cambia(id,{x:Math.round(x*100)/100,y:Math.round(y*100)/100})}}}
+    else if(ar.mueve){if(ar.ya||Math.hypot(p[0]-a,p[1]-b)*V.z>4*dpr){ar.ya=true;for(const[id,o]of ar.mueve){let x=o.x+p[0]-a,y=o.y+p[1]-b;if(iman){x=Math.round(x*2)/2;y=Math.round(y*2)/2}cambia(id,{x:Math.round(x*100)/100,y:Math.round(y*100)/100,r:o.r})}if(ar.mueve.size===1&&!e.altKey){const id=[...ar.mueve.keys()][0],u=T.arrimaVia(T.E.obj[id],new Set([id]));if(u)cambia(id,{x:u.x,y:u.y,r:u.r})}}}
     else if(ar.lazo)ar.caja={x:Math.min(a,p[0]),y:Math.min(b,p[1]),w:Math.abs(p[0]-a),h:Math.abs(p[1]-b)};muestraUno()}
   else if(ar.trazo){let q=p;if(ar.top.recta){if(iman)q=[Math.round(p[0]*2)/2,Math.round(p[1]*2)/2];if(e.shiftKey){const i=ar.trazo[0],l=Math.hypot(p[0]-i[0],p[1]-i[1]),g=Math.round(Math.atan2(p[1]-i[1],p[0]-i[0])/(Math.PI/4))*Math.PI/4;q=[i[0]+Math.cos(g)*l,i[1]+Math.sin(g)*l]}ar.trazo=[ar.trazo[0],q]}else{const u=ar.trazo[ar.trazo.length-1];if(Math.hypot(p[0]-u[0],p[1]-u[1])>Math.max(.08,3*dpr/V.z))ar.trazo.push(p)}ar.ult=p;encima();return}
   else if(her==='mur'){if(O.modoM==='sala')ar.caja=cj();else if(ar.cel){const n=[Math.floor(p[0]),Math.floor(p[1])];const c=T.paso(ar.cel,n);for(let i=1;i<c.length;i++)T.une(...c[i-1],...c[i],O.mat,$('me').value);ar.cel=n}}
