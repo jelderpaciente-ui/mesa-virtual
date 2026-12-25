@@ -242,7 +242,7 @@ T.huecoTira=(x,y,t)=>{const E=T.E;
   let m=null;for(const id in E.obj){const o=E.obj[id];if(!o.p||!o.n.startsWith(PM))continue;const q=T.sobreTrazo(o,x,y,.3);if(q.toca&&(!m||q.d<m.q.d))m={id,o,q}}
   if(!m)return'no hay pared ahí';const mat=m.o.n.slice(PM.length),n='muro_'+mat+'_'+T.HUECO[t]+'_horizontal';if(!T.hay(n))return'el material '+mat+' no trae esa abertura';const l=T.trazoMapa(m.o),p=l[m.q.i],a=l[Math.max(0,m.q.i-6)],b=l[Math.min(l.length-1,m.q.i+6)],s=/seto|empalizada/.test(mat)?1.2:1.5;
   T.cortaTira(m.id,(X,Y)=>Math.hypot(X-p[0],Y-p[1])<.62);T.pone(n,p[0],p[1],{r:Math.atan2(b[1]-a[1],b[0]-a[0])/G2,s,z:3});return''};
-T.buscaTira=n=>{n=T.sinT(n).replace(/^tira_/,'');const ks=Object.keys(T.TI);return ks.find(k=>k==='tira_'+n)||ks.find(k=>T.sinT(T.TI[k].nombre)===n)||ks.find(k=>n.split('_').filter(q=>q.length>2).every(q=>k.includes(q)||T.sinT(T.TI[k].nombre).includes(q)))||null};
+T.buscaTira=n=>{n=T.sinT(n).replace(/^tira_/,'');const ks=Object.keys(T.TI).filter(k=>!T.TI[k].viejo);return ks.find(k=>k==='tira_'+n)||ks.find(k=>T.sinT(T.TI[k].nombre)===n)||ks.find(k=>n.split('_').filter(q=>q.length>2).every(q=>k.includes(q)||T.sinT(T.TI[k].nombre).includes(q)))||null};
 /* contorno en pedazos, para puentes y escaleras */
 T.pedazos=(o,anc=1)=>{const c=T.linea2(o),f=alMapa(o),W=c.W*anc/2,out=[],n=40;for(let i=0;i<c.L.length-1;i+=n){const l=c.L.slice(Math.max(0,i-2),i+n+3),a=l.map(p=>f([p[0]-Math.sin(p[3])*W,p[1]+Math.cos(p[3])*W])),b=l.map(p=>f([p[0]+Math.sin(p[3])*W,p[1]-Math.cos(p[3])*W])).reverse(),q=[...a.filter((_,k)=>k%5===0||k===a.length-1),...b.filter((_,k)=>k%5===0||k===b.length-1)];out.push([...q,q[0]])}return out};
 T.simpleTrazo=simple;

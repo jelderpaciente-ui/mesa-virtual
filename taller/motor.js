@@ -13,7 +13,7 @@ const urlX=n=>'extra/'+T.X[n].archivo,urlS=n=>T.X[n]?urlX(n):'p/s_'+n+'.webp',PA
 T.urlX=urlX;
 T.ponExtras=l=>{let k=0;for(const e of(l&&Array.isArray(l.piezas)?l.piezas:[]))try{
   if(!/^[a-z0-9_]{2,60}$/.test(e.id)||T.P[e.id]||T.S[e.id]||!/^[\w-]+\.webp$/.test(e.archivo)||!(e.w>0&&e.h>0&&e.w<=40&&e.h<=40))continue;
-  T.X[e.id]={nombre:String(e.nombre||e.id).slice(0,60),cat:String(e.cat||'objeto'),archivo:e.archivo,suelo:!!e.suelo,paso:PASOS.includes(e.paso)?e.paso:'libre',z:Number.isFinite(e.altura)?Math.min(5,Math.max(0,e.altura)):1,mueve:!!e.mueve,luz:e.luz&&e.luz.r>0?[/$^/,+e.luz.r,/^\d+,\d+,\d+$/.test(e.luz.color)?e.luz.color:'255,190,110']:null,n:k,pol:Array.isArray(e.pol)&&e.pol.length>3?e.pol.map(q=>[+q[0]||0,+q[1]||0]):null,
+  T.X[e.id]={nombre:String(e.nombre||e.id).slice(0,60),cat:String(e.cat||'objeto'),archivo:e.archivo,suelo:!!e.suelo,paso:PASOS.includes(e.paso)?e.paso:'libre',z:Number.isFinite(e.altura)?Math.min(5,Math.max(0,e.altura)):1,mueve:!!e.mueve,viejo:!!e.viejo,luz:e.luz&&e.luz.r>0?[/$^/,+e.luz.r,/^\d+,\d+,\d+$/.test(e.luz.color)?e.luz.color:'255,190,110']:null,n:k,pol:Array.isArray(e.pol)&&e.pol.length>3?e.pol.map(q=>[+q[0]||0,+q[1]||0]):null,
     // barcos: borde = líneas que no se cruzan, piso = cubierta donde se camina aunque abajo haya agua (casillas desde el centro)
     borde:Array.isArray(e.borde)?e.borde.map(l=>l.map(q=>[+q[0]||0,+q[1]||0])):null,piso:Array.isArray(e.piso)?e.piso.map(q=>[+q[0]||0,+q[1]||0]):null};
   if(e.suelo)T.S[e.id]=[Math.round(e.w),-1];else T.P[e.id]=['x:'+e.id,0,0,e.px[0],e.px[1],e.w,e.h,-1];k++}catch(x){console.warn('extra',e&&e.id,x)}return k};
@@ -298,7 +298,7 @@ T.pone=(n,x,y,o={})=>{const id=T.idNuevo(),q={n,x:red(x),y:red(y),r:red(((+o.r||
 /* ---------- acciones en texto (las usa Claude) ---------- */
 const sinT=s=>String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/[\s-]+/g,'_');
 T.sinT=sinT;
-T.busca=n=>{ n=sinT(n); if(hay(n))return n; const ks=Object.keys(T.P),ig=ks.find(k=>k.toLowerCase()===n); if(ig)return ig; const e=ks.filter(k=>{const q=k.toLowerCase();return q.endsWith('_'+n)||q.endsWith('_'+n+'_real')}); if(e.length)return e[0];
+T.busca=n=>{ n=sinT(n); if(hay(n))return n; const ks=Object.keys(T.P).filter(k=>!T.X[k]?.viejo),ig=ks.find(k=>k.toLowerCase()===n); if(ig)return ig; const e=ks.filter(k=>{const q=k.toLowerCase();return q.endsWith('_'+n)||q.endsWith('_'+n+'_real')}); if(e.length)return e[0];
   const t=n.split('_').filter(q=>q.length>2),c=ks.filter(k=>!/^(muro|liquido)_/.test(k)&&t.every(q=>k.toLowerCase().includes(q))); return c.length?c.sort((a,b)=>a.length-b.length)[0]:null};
 T.buscaSuelo=n=>{n=sinT(n).replace(/^suelo_/,'');if(n==='nada'||n==='vacio')return'nada';if(/maciz/.test(n))return'macizo';if(T.S[n]||T.mias[n])return n;return Object.keys(T.S).find(k=>k.includes(n)||n.includes(k))||null};
 T.materiales=()=>[...new Set(Object.keys(T.P).filter(n=>n.startsWith('muro_')&&n.endsWith('_cruz')).map(n=>n.slice(5,-5)))];

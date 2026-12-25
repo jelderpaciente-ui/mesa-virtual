@@ -52,4 +52,10 @@ Piezas de la paleta que valen como trazos y se funden con lo dibujado: rieles (t
 
 ## Barcos
 
-`3d/barcos.py` dibuja cascos, velas y cosas de cubierta (hojas H1, H2, H3, V, D y T; por ejemplo `python3 barcos.py V 40 150`), `3d/espuma.py` la espuma, y `barcos_lista.py` agrega todo con sus reglas. El paso `casco` usa `borde` (líneas que nadie cruza a pie, salvo por un `puente` puesto encima) y `piso` (cubierta donde se camina aunque abajo haya agua). En los trazos, `punta='nave'` da la forma de barco y la capa `bordo` pone la borda alrededor.
+Los barcos son piezas completas: casco, cubiertas a varios niveles, escaleras, barandas y proa, con la cubierta libre. Cada barco grande tiene tres versiones: libre, con velas recogidas y a toda vela.
+
+En `3d/`: `telas.py` (con `tela.c`) simula banderas y velas con viento y las guarda en `sim/`; `mar.py` tiene los materiales gastados; `barcos2.py` hace los barcos (hojas S1 a S6) y `cosas_mar.py` lo demás (hojas V, D y T). Orden: `python3 telas.py`, `python3 barcos2.py S1 28 112`, `python3 cosas_mar.py D 28 220`, y al final `barcos_lista.py` agrega todo con sus reglas. `barcos2.py` también escribe `out/cascos.json` con la borda y la cubierta de cada barco. El piso (hoja T) se guarda además como `t_cubG.png` y `t_cuboG.png`, y `t_cub.png` y `t_cubo.png` se reducen a 680 px para los trazos.
+
+Una pieza o un trazo con `viejo` no aparece en las listas, pero los mapas que ya lo usan se siguen viendo.
+
+El paso `casco` usa `borde` (líneas que nadie cruza a pie, salvo por un `puente` puesto encima) y `piso` (cubierta donde se camina aunque abajo haya agua). En los trazos, `punta='nave'` da la forma de barco y la capa `bordo` pone la borda alrededor.

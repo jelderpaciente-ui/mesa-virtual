@@ -40,12 +40,12 @@ tira('pasarela','Pasarela de madera','pue','puente',1.4,[dob(tramo('largs'),co=.
 tira('puente_colgante','Puente colgante','pue','puente',1.35,[dob(tramo('colg')),{**cada('poscer',9,y=[-.64,.64],orilla=.03),'puntas':1}],'ancho',1.4,so=.12)
 tira('puente_piedra','Puente de piedra','pue','puente',2.1,[dob(tramo('ppie'))],'ancho',2,so=.13,une=1)
 tira('pasarela_metal','Pasarela de metal','pue','puente',1.35,[dob(tramo('pmet'))],'ancho',1.4,so=.12,une=1)
-# --- barcos y muelles
+# --- muelles y agua (los tres 'viejo' ya no se ofrecen; quedan para mapas hechos antes)
 bo=tramo('borda')
-tira('barco','Casco de barco','nav','casco',3.4,[dob(tramo('cub'),punta='nave',alto=4),{'t':'bordo','i':bo,'co':.3}],'ancho',3,so=.12,Rm=4)
-tira('barco_oscuro','Casco oscuro','nav','casco',3.4,[dob(tramo('cubo'),punta='nave',alto=4),{'t':'bordo','i':bo,'co':.3}],'ancho',3,so=.12,Rm=4)
+tira('barco','Casco de barco','nav','casco',3.4,[dob(tramo('cub'),punta='nave',alto=4),{'t':'bordo','i':bo,'co':.3}],'ancho',3,so=.12,Rm=4,viejo=1)
+tira('barco_oscuro','Casco oscuro','nav','casco',3.4,[dob(tramo('cubo'),punta='nave',alto=4),{'t':'bordo','i':bo,'co':.3}],'ancho',3,so=.12,Rm=4,viejo=1)
 tira('muelle','Muelle de madera','nav','puente',2.15,[cada('tabm',.228,giro=.8,cubre=1),cada('pil',2.4,y=[-1.06,1.06],orilla=.3)],'ancho',1.6,so=.17,une=1)
-tira('borda','Borda suelta','nav','tope',.25,[dob(bo,co=.3)],R=.8,z=2,so=.08,linea=1)
+tira('borda','Borda suelta','nav','tope',.25,[dob(bo,co=.3)],R=.8,z=2,so=.08,linea=1,viejo=1)
 tira('espuma','Espuma de agua','nav','libre',.9,[dob(tramo('espu'),punta='aguda')],R=1,z=.06)
 # --- caminos
 fun=lambda suelo,cas,**k:{'t':'funde','suelo':suelo,'cas':cas,**k}
@@ -62,5 +62,5 @@ tira('cuerda','Cuerda con postes','bar','dificil',.15,[dob(tramo('cuer'),co=.2),
 # --- terreno
 tira('grieta','Grieta o abismo','ter','abismo',2.3,[fun('roca_de_cueva',3.2,hoyo=1,punta='aguda',tono=[1.08,1.0,.92]),{'t':'orla','i':tramo('orr'),'piedra':1}],R=1.2,z=0,ep=.8)
 tira('desnivel','Desnivel de roca','ter','tope',1.1,[dob(cose('desl',4),punta='aguda')],R=.9,z=0,ep=.8,une=1)
-json.dump({'grupos':[['via','Vías'],['alf','Alfombras largas'],['esc','Escaleras'],['pue','Puentes y pasarelas'],['nav','Barcos y muelles'],['cam','Caminos'],['bar','Barandas y cercas'],['ter','Terreno']],'imagenes':IM,'tiras':T},open(D+'/lista.json','w'),ensure_ascii=False,separators=(',',':'))
+json.dump({'grupos':[['via','Vías'],['alf','Alfombras largas'],['esc','Escaleras'],['pue','Puentes y pasarelas'],['nav','Muelles y espuma'],['cam','Caminos'],['bar','Barandas y cercas'],['ter','Terreno']],'imagenes':IM,'tiras':T},open(D+'/lista.json','w'),ensure_ascii=False,separators=(',',':'))
 print(len(T),'tiras',sum(os.path.getsize(f) for f in glob.glob(D+'/*'))//1024,'KB')
