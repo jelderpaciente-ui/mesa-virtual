@@ -113,7 +113,7 @@ const ACC={gira:()=>conSel((i,o)=>cambia(i,{r:(Math.round(o.r/45)*45+45)%360})),
  copia:()=>{const n=new Set();conSel((i,o)=>{const k=T.idNuevo();T.pon('obj',k,{...o,x:o.x+.5,y:o.y+.5});n.add(k)});sel=n;pinta()}};
 $('bar').onclick=e=>{const b=e.target.dataset.b;if(b)ACC[b]()};
 const anT=()=>$('ta').value/100;
-const NOMT={libre:'se pasa libre',dificil:'terreno difícil',tope:'no se puede pasar',muro:'pared',agua:'agua',puente:'puente',puerta:'puerta',tronco:'solo estorba el tronco',abismo:'abismo, solo se cruza por un puente',plano:'paredes y puertas'};
+const NOMT={libre:'se pasa libre',dificil:'terreno difícil',tope:'no se puede pasar',muro:'pared',agua:'agua',puente:'puente',puerta:'puerta',tronco:'solo estorba el tronco',abismo:'abismo, solo se cruza por un puente',casco:'se camina en cubierta; la borda se cruza con una plancha o un puente',plano:'paredes y puertas'};
 function muestraUno(){const o=sel.size===1?T.E.obj[[...sel][0]]:null;$('uno').hidden=!o;if(o){$('ut').options[0].textContent='Automático: '+NOMT[T.tipo(o.n)];$('ut').value=o.t||'';$('unon').textContent=T.mias[o.n]?T.mias[o.n].nombre:lindo(o.n);if(document.activeElement!==$('ur'))$('ur').value=o.r;if(document.activeElement!==$('us'))$('us').value=o.s*100;const d=T.tiraDef(o.n);$('ual').hidden=!(d&&d.modo!=='fijo');if(o.p&&document.activeElement!==$('ua'))$('ua').value=o.p[0]*100}}
 for(const[i,f]of[['ur',v=>({r:+v})],['us',v=>({s:v/100})],['ua',(v,o)=>({p:[v/100,...o.p.slice(1)]})]]){$(i).oninput=e=>{if(!$(i).tx){T.abre();$(i).tx=1}const k=[...sel][0];if(k)cambia(k,f(e.target.value,T.E.obj[k]));pinta()};$(i).onchange=()=>{$(i).tx=0;T.cierra()}}
 

@@ -58,7 +58,7 @@ const junta=l=>{let n=0;for(const a of l)n+=a.length;const r=new Float32Array(n)
 T.malla={
   viva:()=>!!arranca(),fino:()=>G&&G.fino,
   /* cinta: muestras [{x,y,s,a,h,k}]; u=uv(s). Cinco columnas, y en una curva cerrada el lado de adentro no se dobla sobre sí mismo */
-  cinta(M,ext,uv,hw){const o=[],N=ext?2:4;let ant=null;for(const m of M){const c=Math.cos(m.a),s=Math.sin(m.a),w=m.h+ext,F=[],u=uv?uv(m.s):0;for(let q=0;q<=N;q++){const v=q/N,e=(v*2-1)*w;let d=e;if(!ext&&m.k*d>.94)d=.94/m.k;F.push([m.x-s*d,m.y+c*d,m.s,e,hw||m.h,u,v])}if(ant)for(let q=0;q<N;q++)o.push(...ant[q],...ant[q+1],...F[q],...F[q],...ant[q+1],...F[q+1]);ant=F}return new Float32Array(o)},
+  cinta(M,ext,uv,hw,alto){const o=[],N=ext?2:4;let ant=null;for(const m of M){const c=Math.cos(m.a),s=Math.sin(m.a),w=m.h+ext,F=[],u=uv?uv(m.s):0;for(let q=0;q<=N;q++){const v=q/N,e=(v*2-1)*w;let d=e;if(!ext&&m.k*d>.94)d=.94/m.k;F.push([m.x-s*d,m.y+c*d,m.s,e,hw||m.h,u,alto?.5+e/alto:v])}if(ant)for(let q=0;q<N;q++)o.push(...ant[q],...ant[q+1],...F[q],...F[q],...ant[q+1],...F[q+1]);ant=F}return new Float32Array(o)},
   junta,
   /* pasos: lista de órdenes; caja en px del lienzo destino */
   pinta(dst,caja,pasos,pad=0){const q=arranca();if(!q)return false;const g=q.g,N=q.max;pad=Math.min(220,Math.ceil(pad));const NN=N-2*pad,x0=Math.floor(caja[0]),y0=Math.floor(caja[1]),x1=Math.ceil(caja[2]),y1=Math.ceil(caja[3]);

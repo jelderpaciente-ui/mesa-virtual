@@ -9,11 +9,13 @@ T.blob=id=>'/_blob/'+id; // en la mesa lo cambia local.js
 const hay=n=>!!(T.P[n]||T.mias[n]);T.med=o=>T.medida(o.n);T.esTira=()=>false; // tiras.js los cambia
 T.hay=hay;
 /* Piezas agregadas despues: carpeta extra/ y su lista.json (ver herramientas/LEEME.md). Cada una trae sus reglas. */
-const urlX=n=>'extra/'+T.X[n].archivo,urlS=n=>T.X[n]?urlX(n):'p/s_'+n+'.webp',PASOS=['libre','dificil','tope','muro','agua','puente','puerta','tronco','abismo'];
+const urlX=n=>'extra/'+T.X[n].archivo,urlS=n=>T.X[n]?urlX(n):'p/s_'+n+'.webp',PASOS=['libre','dificil','tope','muro','agua','puente','puerta','tronco','abismo','casco'];
 T.urlX=urlX;
 T.ponExtras=l=>{let k=0;for(const e of(l&&Array.isArray(l.piezas)?l.piezas:[]))try{
   if(!/^[a-z0-9_]{2,60}$/.test(e.id)||T.P[e.id]||T.S[e.id]||!/^[\w-]+\.webp$/.test(e.archivo)||!(e.w>0&&e.h>0&&e.w<=40&&e.h<=40))continue;
-  T.X[e.id]={nombre:String(e.nombre||e.id).slice(0,60),cat:String(e.cat||'objeto'),archivo:e.archivo,suelo:!!e.suelo,paso:PASOS.includes(e.paso)?e.paso:'libre',z:Number.isFinite(e.altura)?Math.min(5,Math.max(0,e.altura)):1,mueve:!!e.mueve,luz:e.luz&&e.luz.r>0?[/$^/,+e.luz.r,/^\d+,\d+,\d+$/.test(e.luz.color)?e.luz.color:'255,190,110']:null,n:k,pol:Array.isArray(e.pol)&&e.pol.length>3?e.pol.map(q=>[+q[0]||0,+q[1]||0]):null};
+  T.X[e.id]={nombre:String(e.nombre||e.id).slice(0,60),cat:String(e.cat||'objeto'),archivo:e.archivo,suelo:!!e.suelo,paso:PASOS.includes(e.paso)?e.paso:'libre',z:Number.isFinite(e.altura)?Math.min(5,Math.max(0,e.altura)):1,mueve:!!e.mueve,luz:e.luz&&e.luz.r>0?[/$^/,+e.luz.r,/^\d+,\d+,\d+$/.test(e.luz.color)?e.luz.color:'255,190,110']:null,n:k,pol:Array.isArray(e.pol)&&e.pol.length>3?e.pol.map(q=>[+q[0]||0,+q[1]||0]):null,
+    // barcos: borde = líneas que no se cruzan, piso = cubierta donde se camina aunque abajo haya agua (casillas desde el centro)
+    borde:Array.isArray(e.borde)?e.borde.map(l=>l.map(q=>[+q[0]||0,+q[1]||0])):null,piso:Array.isArray(e.piso)?e.piso.map(q=>[+q[0]||0,+q[1]||0]):null};
   if(e.suelo)T.S[e.id]=[Math.round(e.w),-1];else T.P[e.id]=['x:'+e.id,0,0,e.px[0],e.px[1],e.w,e.h,-1];k++}catch(x){console.warn('extra',e&&e.id,x)}return k};
 
 /* ---------- imágenes ---------- */
@@ -170,7 +172,7 @@ T.losas=(i,j)=>{ // piezas de líquido en la losa i,j
 
 /* ---------- orden y luces de los objetos ---------- */
 T.altura=n=>{
-  if(T.TI&&T.TI[n]) return T.TI[n].z||({ter:0,cam:.1,pue:.2,esc:.3,alf:.4,via:.5}[T.TI[n].g]||0); if(T.X[n]) return T.X[n].z; if(T.mias[n]) return T.mias[n].z??1;
+  if(T.TI&&T.TI[n]) return T.TI[n].z||({ter:0,cam:.1,nav:.15,pue:.2,esc:.3,alf:.4,via:.5}[T.TI[n].g]||0); if(T.X[n]) return T.X[n].z; if(T.mias[n]) return T.mias[n].z??1;
   if(/arbol_|pino_|roble_|pueblo_casa|pueblo_iglesia|pueblo_taberna|pueblo_cobertizo|pueblo_molino|con_techo|_techo$|estacion_espacial|galaxia_planeta/.test(n)) return 4;
   if(/^muro_|^mazmorra_muro|pared_|muralla|objeto_puerta|mazmorra_puerta|mazmorra_reja/.test(n)) return 3;
   if(/alfombra|camino_|rieles|rio_|^liquido|^lago_|circulo_magico|cueva_charco|cueva_lava|trampa|vacio_|cascada|ascensor|teletransp|plataforma|escotilla|tierra_arada|agujero|luz_techo|piedras_para|puente|telarana|suelo/.test(n)) return 0;
@@ -400,9 +402,12 @@ T.paraMesa=(op={})=>{const SL=op.sueltos||new Set(),E=T.E,mu=[],tra=[],R=v=>Math
     if(!b.length)tra.push({k:'wall',p:[[cx-.16,cy-.16],[cx+.16,cy+.16]]},{k:'wall',p:[[cx+.16,cy-.16],[cx-.16,cy+.16]]});for(const d of b)tra.push({k:'wall',p:[[cx,cy],l(d)]})}
   /* 2. piezas: qué es cada una y qué parte del mapa tapa */
   const lc=document.createElement('canvas'),lg=lc.getContext('2d',{willReadFrequently:true}),ob=[],pu=[],ex=[];
-  const abi=o=>T.comoTrazos&&T.tipo(o.n)==='abismo'&&!o.p?T.comoTrazos(o):[];for(const[id,o]of Object.entries(E.obj).flatMap(([id,o])=>{const v=abi(o);return v.length?v.map(q=>[id,q]):[[id,o]]})){const su=!o.t&&T.muroSuelto(o.n),t0=o.t&&FORZ[o.t]||(su?'suelto':T.tipo(o.n)),ab=t0==='abismo',t=ab?'tope':t0,ti=T.esTira(o);if(t==='libre'&&!o.t&&(ti?T.tiraDef(o.n).abre:/escalera|rampa/.test(o.n))){if(ti)ex.push(...T.pedazos(o));else{const[w,h]=T.medida(o.n),a=(o.r||0)*Math.PI/180,c=Math.cos(a)*o.s,s=Math.sin(a)*o.s;ex.push([[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]].map(q=>[o.x+q[0]*w*c-q[1]*h*s,o.y+q[0]*w*s+q[1]*h*c]))}}if(t==='libre')continue;if(ti){const d=T.tiraDef(o.n);if(t==='puente'){pu.push(...T.pedazos(o,.86));continue}if(t==='muro'||d.linea&&t==='tope'){tra.push({k:t==='muro'?'wall':'limit',p:T.simpleTrazo(T.trazoMapa(o),.05)});continue}}const[w0,h0]=T.med(o),w=w0*o.s,h=h0*o.s,a=(o.r||0)*Math.PI/180,co=Math.cos(a),si=Math.sin(a),gl=(x,y)=>{x*=o.s;y*=o.s;if(o.f)x=-x;return[o.x+x*co-y*si,o.y+x*si+y*co]};
+  const abi=o=>T.comoTrazos&&T.tipo(o.n)==='abismo'&&!o.p?T.comoTrazos(o):[];for(const[id,o]of Object.entries(E.obj).flatMap(([id,o])=>{const v=abi(o);return v.length?v.map(q=>[id,q]):[[id,o]]})){const su=!o.t&&T.muroSuelto(o.n),t0=o.t&&FORZ[o.t]||(su?'suelto':T.tipo(o.n)),ab=t0==='abismo',t=ab?'tope':t0,ti=T.esTira(o);if(t==='libre'&&!o.t&&(ti?T.tiraDef(o.n).abre:/escalera|rampa/.test(o.n))){if(ti)ex.push(...T.pedazos(o));else{const[w,h]=T.medida(o.n),a=(o.r||0)*Math.PI/180,c=Math.cos(a)*o.s,s=Math.sin(a)*o.s;ex.push([[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]].map(q=>[o.x+q[0]*w*c-q[1]*h*s,o.y+q[0]*w*s+q[1]*h*c]))}}if(t==='libre')continue;if(ti&&t!=='casco'){const d=T.tiraDef(o.n);if(t==='puente'){pu.push(...T.pedazos(o,.86));continue}if(t==='muro'||d.linea&&t==='tope'){tra.push({k:t==='muro'?'wall':'limit',p:T.simpleTrazo(T.trazoMapa(o),.05)});continue}}const[w0,h0]=T.med(o),w=w0*o.s,h=h0*o.s,a=(o.r||0)*Math.PI/180,co=Math.cos(a),si=Math.sin(a),gl=(x,y)=>{x*=o.s;y*=o.s;if(o.f)x=-x;return[o.x+x*co-y*si,o.y+x*si+y*co]};
     if(t==='suelto'){for(const[k,p]of su)tra.push({k,p:p.map(q=>gl(...q))});continue}
     if(t==='plano'){for(const[k,p]of T.PLANOS[o.n])tra.push({k,p:p.map(q=>gl(...q))});continue}
+    if(t==='casco'&&(ti||T.X[o.n]?.borde)){ // barco: la borda no se cruza salvo por una plancha; adentro se camina sobre cubierta
+      const ls=ti?[T.bordaMapa(o)]:T.X[o.n].borde.map(l=>l.map(q=>gl(...q))),pi=ti?T.bordaMapa(o):(T.X[o.n].piso||[]).map(q=>gl(...q));if(pi.length>3){const p=[...pi,pi[0]];p.casco=1;pu.push(p)}
+      const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d',{willReadFrequently:true});g.setTransform(RES,0,0,RES,1,1);g.lineWidth=.34;g.lineJoin='round';g.strokeStyle='#fff';for(const l of ls){g.beginPath();l.forEach((q,i)=>g[i?'lineTo':'moveTo'](q[0],q[1]));g.stroke()}const d=g.getImageData(0,0,W,H).data,ix=[],al=[];for(let j=1;j<H-1;j++)for(let i=1;i<W-1;i++){const a=d[(j*W+i)*4+3];if(a>=20){ix.push(j*W+i);al.push(a/255)}}if(ix.length)ob.push({id,t:'tope',auto:false,ab:true,tr:false,ix,al,sl:false});continue}
     if(t==='puerta'){tra.push({k:'door',p:w>=h?[gl(-w0/2,0),gl(w0/2,0)]:[gl(0,-h0/2),gl(0,h0/2)]});continue}
     if(t==='puente'&&T.X[o.n]?.pol){const q=T.X[o.n].pol.map(q=>gl(q[0]*w0,q[1]*h0));pu.push([...q,q[0]]);continue}
     if(t==='puente'){pu.push([[-.5,-.42],[.5,-.42],[.5,.42],[-.5,.42],[-.5,-.42]].map(q=>gl(w0>=h0?q[0]*w0:q[1]*w0,w0>=h0?q[1]*h0:q[0]*h0)));continue}
@@ -413,7 +418,7 @@ T.paraMesa=(op={})=>{const SL=op.sueltos||new Set(),E=T.E,mu=[],tra=[],R=v=>Math
     if(ix.length)ob.push({id,t:t==='tronco'?'tope':t,auto:!o.t&&!ab&&!ti,ab:ab||ti&&t==='tope',tr:t==='tronco',ix,al,sl:SL.has(id)})}
   const junta=(t,v)=>{for(const q of ob)if(q.t===t&&!q.sl){v=v||new Float32Array(W*H);q.ix.forEach((k,i)=>{if(q.al[i]>v[k])v[k]=q.al[i]})}return v};
   // un puente abre el paso sobre un abismo
-  let abre=null;if((pu.length||ex.length)&&ob.some(q=>q.ab)){const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d',{willReadFrequently:true});g.setTransform(RES,0,0,RES,1,1);g.fillStyle='#fff';for(const q of[...pu,...ex]){g.beginPath();q.forEach((z,i)=>g[i?'lineTo':'moveTo'](z[0],z[1]));g.fill()}const d=g.getImageData(0,0,W,H).data;abre=new Uint8Array(W*H);for(let k=0;k<W*H;k++)abre[k]=d[k*4+3]>90?1:0;for(const q of ob)if(q.ab)q.al=q.al.map((a,i)=>abre[q.ix[i]]?0:a)}
+  let abre=null;if((pu.length||ex.length)&&ob.some(q=>q.ab)){const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d',{willReadFrequently:true});g.setTransform(RES,0,0,RES,1,1);g.fillStyle='#fff';for(const q of[...pu.filter(q=>!q.casco),...ex]){g.beginPath();q.forEach((z,i)=>g[i?'lineTo':'moveTo'](z[0],z[1]));g.fill()}const d=g.getImageData(0,0,W,H).data;abre=new Uint8Array(W*H);for(let k=0;k<W*H;k++)abre[k]=d[k*4+3]>90?1:0;for(const q of ob)if(q.ab)q.al=q.al.map((a,i)=>abre[q.ix[i]]?0:a)}
   /* 3. la roca natural, suavizada */
   let ro=null;if(P2&&Pincel.campos().hayRoca){ro=new Float32Array(W*H);for(let j=0;j<H;j++)for(let i=0;i<W;i++)ro[j*W+i]=Math.max(-1,Math.min(1,Pincel.piedra(lim((i-.5)/RES,E.w),lim((j-.5)/RES,E.h))));
     for(let v=0;v<2;v++){const q=ro.slice();for(let j=0;j<H;j++)for(let i=0;i<W;i++){let s=0,n=0;for(let b=-1;b<=1;b++)for(let a=-1;a<=1;a++){const I=i+a,J=j+b;if(I<0||J<0||I>=W||J>=H)continue;const k=(a?1:2)*(b?1:2);s+=q[J*W+I]*k;n+=k}ro[j*W+i]=s/n}}

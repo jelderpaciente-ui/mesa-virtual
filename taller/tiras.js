@@ -29,6 +29,7 @@ function textura(i,co=0){ // -> {L,W,c:[lienzo, a la mitad, ...],vis}
 T.tiraCarga=n=>{const d=def(n);if(!d)return[];const l=[];for(const c of d.capas){if(c.suelo){const q=T.imgSuelo(c.suelo);if(q)l.push(q.p)}for(const i of[c.i,c.p])if(i){const r=i[0]==='#'?T.pieza('muro_'+i.slice(1)+'_horizontal_largo_4')?.r:i[0]==='*'?T.pieza(i.slice(1))?.r:T.pideImg('tira:'+i,'tiras/'+i+'.webp');if(r)l.push(r.p)}}return l};
 
 /* ---------- la línea ---------- */
+const vuelta=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<=-Math.PI)a+=2*Math.PI;return a};
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 const largo=p=>{let L=0;for(let i=1;i<p.length;i++)L+=dist(p[i],p[i-1]);return L};
 function aLoLargo(p,ds){const o=[p[0]];let r=ds;for(let i=1;i<p.length;i++){let a=p[i-1],l=dist(a,p[i]);while(l>=r){const t=r/l;a=[a[0]+(p[i][0]-a[0])*t,a[1]+(p[i][1]-a[1])*t];o.push(a);l=dist(a,p[i]);r=ds}r-=l}const u=p[p.length-1];if(dist(o[o.length-1],u)>ds*.35)o.push(u);else o[o.length-1]=u;return o}
@@ -54,7 +55,10 @@ T.linea2=o=>{let c=memo.get(o.p);if(c)return c;const d=def(o.n),f=o.p[0]||1,W=(d
   let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const e of L){x0=Math.min(x0,e[0]);y0=Math.min(y0,e[1]);x1=Math.max(x1,e[0]);y1=Math.max(y1,e[1])}
   c={L,total:s,W,ce,f,caja:[2*Math.max(-x0,x1)+W,2*Math.max(-y0,y1)+W]};memo.set(o.p,c);return c};
 /* fi: puntas que no se afilan porque terminan dentro de otro igual (1 principio, 2 final) */
-T.anchoTrazo=(o,s,fi=o.red?3:0)=>{const c=T.linea2(o),d=def(o.n),k=d&&d.capas.find(q=>q.punta==='aguda');if(!k||c.ce)return c.W;const rd=Math.min(c.total/2,c.W*1.25),l=Math.min(fi&1?1e9:s,fi&2?1e9:c.total-s);return l<rd?c.W*Math.pow(Math.max(0,l/rd),.62):c.W};
+T.anchoTrazo=(o,s,fi=o.red?3:0)=>{const c=T.linea2(o),d=def(o.n),k=d&&d.capas.find(q=>q.punta==='aguda'||q.punta==='nave');if(!k||c.ce)return c.W;if(k.punta==='nave'){const T0=c.total,a=Math.min(T0*.34,c.W*1.1),b=Math.min(T0*.46,c.W*1.4);return s<a?c.W*(.70+.30*Math.sin(s/a*Math.PI/2)):s>T0-b?c.W*Math.pow(Math.max(0,1-Math.pow((s-T0+b)/b,2.15)),.72):c.W}const rd=Math.min(c.total/2,c.W*1.25),l=Math.min(fi&1?1e9:s,fi&2?1e9:c.total-s);return l<rd?c.W*Math.pow(Math.max(0,l/rd),.62):c.W};
+/* línea de la borda de un barco trazado, en casillas propias: de popa a proa por un lado y de vuelta por el otro */
+const bordaDe=o=>{const c=T.linea2(o),a=[],b=[];c.L.forEach((q,i)=>{const cola=c.total-q[2];if(i%4&&cola>.6&&i&&i<c.L.length-1)return;const h=T.anchoTrazo(o,q[2])/2;a.push([q[0]+Math.sin(q[3])*h,q[1]-Math.cos(q[3])*h]);b.unshift([q[0]-Math.sin(q[3])*h,q[1]+Math.cos(q[3])*h])});const p=[];for(const q of[...a,...b])if(!p.length||dist(q,p[p.length-1])>.03)p.push(q);if(dist(p[0],p[p.length-1])<.03)p.pop();return p};
+T.bordaMapa=o=>{const p=bordaDe(o).map(alMapa(o));return[...p,p[0]]};
 T.med=o=>T.esTira(o)?T.linea2(o).caja:T.medida(o.n);
 /* la línea en casillas del mapa */
 const alMapa=o=>{const a=(o.r||0)*G2,c=Math.cos(a)*o.s,s=Math.sin(a)*o.s,f=o.f?-1:1;return p=>[o.x+p[0]*f*c-p[1]*s,o.y+p[0]*f*s+p[1]*c]};
@@ -90,9 +94,9 @@ const cuadro=(V,x,y,a,w,h,u0,u1)=>{const c=Math.cos(a),s=Math.sin(a),p=(i,j)=>V.
 const mallas=new WeakMap();
 function malla(o,d){ // -> [{t:imagen,v:Float32Array,m:modo}] o null si falta una imagen
   let M=mallas.get(o.p);if(M)return M;const c=T.linea2(o),T0=c.total,fp=d.modo==='prop'?c.f:1,fw=d.modo==='fijo'?1:c.f;M={sombra:null,capas:[]};
-  for(const k of d.capas){if(!k.i)continue;const t=textura(k.i,k.co),pu=k.p?textura(k.p):null;if(!t||k.p&&!pu)return null;
+  for(const k of d.capas){if(!k.i||k.t==='orla'||k.t==='bordo')continue;const t=textura(k.i,k.co),pu=k.p?textura(k.p):null;if(!t||k.p&&!pu)return null;
     if(k.t==='dobla'){const W=t.W*fw;let P=t.L*fp,cl=pu?pu.L*fp:0;if(pu)cl*=Math.min(1,T0*.48/cl);const cu=T0-2*cl;if(k.ent||c.ce){const n=Math.max(1,Math.round(cu/P));if(cu/n/P>.55)P=cu/n}
-      const rd=!c.ce&&k.punta==='aguda'?Math.min(T0/2,W*1.25):0,an=s=>{if(!rd)return W;const l=Math.min(s,T0-s);return l<rd?W*Math.pow(Math.max(0,l/rd),.62):W};
+      const nv=!c.ce&&k.punta==='nave',rd=!c.ce&&k.punta==='aguda'?Math.min(T0/2,W*1.25):0,an=s=>{if(nv)return T.anchoTrazo(o,s);if(!rd)return W;const l=Math.min(s,T0-s);return l<rd?W*Math.pow(Math.max(0,l/rd),.62):W};
       M.capas.push({t,v:new Float32Array(banda(c,cl,T0-cl,s=>(s-cl)/P,an)),r:!c.ce&&k.punta==='redonda'?W/2-.12*fw:0});
       if(pu){M.capas.push({t:pu,fijo:1,v:new Float32Array(banda(c,0,cl,s=>s/cl,an))});M.capas.push({t:pu,fijo:1,v:new Float32Array(banda(c,T0-cl,T0,s=>(T0-s)/cl,an))})}}
     else{const w=t.L/k.n,h=t.W*(k.y||k.orilla!=null?1:fw),paso=k.cada*fp,L=[],V=[];
@@ -118,7 +122,7 @@ function sitios(o,c,d,k){ // dónde va cada pieza suelta: {x,y,a,s,y0,i}
   l.forEach((s,i)=>{const e=en(c,s);for(const y of k.y||[0]){const y0=y*fw+(k.corre?(azar(i,id+55)-.5)*2*k.corre*fp:0);sal.push({x:e[0]-Math.sin(e[3])*y0,y:e[1]+Math.cos(e[3])*y0,a:e[3]+(k.giro?(azar(i,id+99)-.5)*2*k.giro*G2:0),s,y0,i:Math.min(k.n-1,azar(i,id+(y>0?5:0))*k.n|0)})}});return sal}
 function finas(o,fi=0){let mm=mem.get(o.p);if(!mm)mem.set(o.p,mm=[]);let m=mm[fi];if(m)return m;const d=def(o.n),c=T.linea2(o),T0=c.total,cinta=T.malla.cinta;m={capas:[],lista:true};
   const mu=s=>{const e=en(c,s);return{x:e[0],y:e[1],s,a:e[3],k:e[4],h:c.W/2}},corr=(a,b)=>{const l=[mu(a)];for(let i=1;i<c.L.length;i++){const e=c.L[i];if(e[2]<=a+.004||e[2]>=b-.004)continue;if(i%2&&Math.abs(e[4])<.35)continue;l.push({x:e[0],y:e[1],s:e[2],a:e[3],k:e[4],h:c.W/2})}l.push(mu(b));if(c.ce&&b>=T0-1e-6){const z=l[l.length-1],q=c.L[0];z.a=q[3];z.x=q[0];z.y=q[1];z.k=q[4]}return l};
-  const aguda=!c.ce&&d.capas.some(k=>k.punta==='aguda'),pico=l=>{if(aguda)for(const q of l)q.h=T.anchoTrazo(o,q.s,fi)/2;return l},larga=pico(corr(0,T0));
+  const aguda=!c.ce&&d.capas.some(k=>k.punta==='aguda'||k.punta==='nave'),pico=l=>{if(aguda)for(const q of l)q.h=T.anchoTrazo(o,q.s,fi)/2;return l},larga=pico(corr(0,T0));
   if(aguda&&d.capas[0].t==='funde'){ // la punta unida a otro termina redonda, la libre en pico
     for(const f of[0,1]){const q=f?larga[larga.length-1]:larga[0],un=fi>>f&1,W=c.W/2,g=f?1:-1,l=[];for(let i=1;i<=(un?7:1);i++){const e=un?W*i/7:EX;l.push({...q,k:0,x:q.x+g*Math.cos(q.a)*e,y:q.y+g*Math.sin(q.a)*e,s:q.s+g*e,h:un?W*Math.sqrt(Math.max(0,1-(i/7)**2)):0})}f?larga.push(...l):larga.unshift(...l.reverse())}}
   else if(!c.ce){const a=larga[0],b=larga[larga.length-1],e=(d.capas[0].t==='funde'?c.W/2:EX)+EX;larga.unshift({...a,k:0,x:a.x-Math.cos(a.a)*e,y:a.y-Math.sin(a.a)*e,s:-e});larga.push({...b,k:0,x:b.x+Math.cos(b.a)*e,y:b.y+Math.sin(b.a)*e,s:T0+e})}
@@ -126,8 +130,12 @@ function finas(o,fi=0){let mm=mem.get(o.p);if(!mm)mem.set(o.p,mm=[]);let m=mm[fi
   for(const k of d.capas){const ff=d.modo==='prop'?c.f:1,fw=d.modo==='fijo'?1:c.f,sal=[];m.capas.push(sal);if(k.t==='funde')continue;const t=textura(k.i,k.co),pu=k.p?textura(k.p):null;if(!t||k.p&&!pu){m.lista=false;continue}const ti={clave:k.i,img:t.c[0]};
     if(k.t==='dobla'){let cl=pu&&!c.ce?pu.L*ff:0;const kp=cl?Math.min(1,T0*.48/cl):1;cl*=kp;const cu=T0-2*cl;let P=t.L*ff;if(k.ent||c.ce){const n=Math.max(1,Math.round(cu/P));if(cu/n/P>.55)P=cu/n}
       const an=(l,W)=>{for(const q of l)q.h*=W*fw/c.W;return l},hw=c.W/2;const me=an(pico(corr(cl,T0-cl)),t.W);if(d.g==='via'&&!c.ce)for(const f of[0,1]){const q=f?me[me.length-1]:me[0],g=f?.035:-.035;q.x+=Math.cos(q.a)*g;q.y+=Math.sin(q.a)*g} // un pelito de más, para que no quede luz entre dos puntas
-      sal.push({...ti,rep:1,v:cinta(me,0,s=>(s-cl)/P,hw)});if(cl){const z={clave:k.p,img:pu.c[0],rep:0};sal.push({...z,v:cinta(an(corr(0,cl),pu.W),0,s=>s/cl,hw)},{...z,v:cinta(an(corr(T0-cl,T0),pu.W),0,s=>(T0-s)/cl,hw)})}}
+      sal.push({...ti,rep:1,v:cinta(me,0,s=>(s-cl)/P,hw)});if(k.alto)sal[sal.length-1]={...ti,rep:2,v:cinta(pico(corr(0,T0)),0,s=>s/t.L,hw,k.alto)};if(cl){const z={clave:k.p,img:pu.c[0],rep:0};sal.push({...z,v:cinta(an(corr(0,cl),pu.W),0,s=>s/cl,hw)},{...z,v:cinta(an(corr(T0-cl,T0),pu.W),0,s=>(T0-s)/cl,hw)})}}
     else if(k.t==='cada'){const w=t.L/k.n,su=k.y||k.orilla!=null,sp=su?1:ff,h=t.W*(su?1:fw)/2,ww=w*sp/2,v=[];for(const q of sitios(o,c,d,k)){const co=Math.cos(q.a),si=Math.sin(q.a),P=(u,e,U,V)=>[q.x+u*co-e*si,q.y+u*si+e*co,q.s+u,q.y0+e,c.W/2,U,V],u0=q.i/k.n,u1=(q.i+1)/k.n,A=P(-ww,-h,u0,0),B=P(ww,-h,u1,0),C=P(-ww,h,u0,1),D=P(ww,h,u1,1);v.push(...A,...B,...C,...C,...B,...D)}sal.push({...ti,rep:0,v:new Float32Array(v),so:k.so||0,sit:d.cruza?sitios(o,c,d,k):null})}
+    else if(k.t==='bordo'){ // tira que sigue la borda del barco, con esquinas en la popa
+      const p=bordaDe(o),n=p.length,an=i=>{const a=p[(i+n)%n],b=p[(i+1)%n];return Math.atan2(b[1]-a[1],b[0]-a[0])-Math.PI/2},l=[];for(let i=0;i<=n;i++){const a0=an(i-1),a1=a0+vuelta(an(i)-a0),q=p[i%n],m=Math.abs(a1-a0)>.45?6:0;if(i===n){l.push([...q,a0]);break}if(i===0){l.push([...q,a1]);continue}if(m)for(let z=0;z<=m;z++)l.push([...q,a0+(a1-a0)*z/m]);else l.push([...q,(a0+a1)/2])}
+      {const a0=an(n-1),a1=a0+vuelta(an(0)-a0);for(let z=1;z<=6;z++)l.push([...p[0],a0+(a1-a0)*z/6])}
+      let s=0;const S=[0];for(let i=1;i<l.length;i++){s+=Math.max(dist(l[i-1],l[i]),.02);S.push(s)}const N=Math.max(1,Math.round(s/t.L)),H=t.W/2,v=[],P=(q,u,e,V)=>[q[0]+Math.cos(q[2])*e,q[1]+Math.sin(q[2])*e,0,0,10,u,V];for(let i=1;i<l.length;i++){const u0=S[i-1]/s*N,u1=S[i]/s*N,A=P(l[i-1],u0,H,0),B=P(l[i],u1,H,0),C=P(l[i-1],u0,-H,1),E=P(l[i],u1,-H,1);v.push(...A,...B,...C,...C,...B,...E)}sal.push({...ti,rep:1,v:new Float32Array(v)})}
     else if(k.t==='orla'){ // matas alrededor de todo el contorno, puntas incluidas
       const W=c.W/2,a=[],b=[];for(const q of pico(corr(0,T0))){const lim=q.k?.94/Math.abs(q.k):99,w=q.h;a.push([q.x,q.y,q.a-Math.PI/2,q.k<0?Math.min(w,lim):w]);b.unshift([q.x,q.y,q.a+Math.PI/2,q.k>0?Math.min(w,lim):w])}const vu=q=>{const l=[];if(q[3]<.2)return l;for(let i=1;i<14;i++)l.push([q[0],q[1],q[2]+Math.PI*i/14,q[3]]);return l};
       for(const l of c.ce?[a,b]:[[...a,...vu(a[a.length-1]),...b,...vu(b[b.length-1]),a[0]]]){let s=0;const S=[0],F=q=>[q[0]+Math.cos(q[2])*q[3],q[1]+Math.sin(q[2])*q[3]];for(let i=1;i<l.length;i++){s+=dist(F(l[i-1]),F(l[i]));S.push(s)}const n=Math.max(1,Math.round(s/t.L)),v=[],H=t.W/2,D0=.05-H,D1=.05+H,P=(q,u,e,V)=>[q[0]+Math.cos(q[2])*(q[3]-e),q[1]+Math.sin(q[2])*(q[3]-e),0,10-e,10,u,V];for(let i=1;i<l.length;i++){const u0=S[i-1]/s*n,u1=S[i]/s*n,A=P(l[i-1],u0,D0,0),B=P(l[i],u1,D0,0),C=P(l[i-1],u0,D1,1),E=P(l[i],u1,D1,1);v.push(...A,...B,...C,...C,...B,...E)}sal.push({...ti,rep:1,v:new Float32Array(v)})}}}
@@ -201,7 +209,6 @@ const esVia=n=>{const d=def(n);return !!d&&d.g==='via'};
 const extremos=o=>{const l=T.trazoMapa(o),n=l.length-1,d=(p,q)=>Math.atan2(p[1]-q[1],p[0]-q[0]);return T.linea2(o).ce?[]:[{x:l[0][0],y:l[0][1],a:d(l[0],l[Math.min(n,3)])},{x:l[n][0],y:l[n][1],a:d(l[n],l[Math.max(0,n-3)])}]};
 T.puertos=o=>{if(o.p)return esVia(o.n)?extremos(o):[];const q=RI[o.n];if(!q)return[];const vs=q.slice(1).map(p=>({n:'tira_rieles',x:o.x,y:o.y,r:o.r||0,s:o.s||1,f:o.f,p})),out=[];vs.forEach((v,i)=>{for(const e of extremos(v)){if(vs.some((u,j)=>{if(j===i)return false;const c=cercaDe(u,e.x,e.y,.4*(o.s||1));if(!c)return false;const n=T.trazoMapa(u).length;return c.i>4&&c.i<n-5||j<i}))continue;out.push(e)}});return out};
 const puertosLibres=no=>{const l=[];for(const id in T.E.obj){if(no&&no.has(id))continue;const o=T.E.obj[id];for(const e of T.puertos(o))l.push(e)}return l.filter((e,i)=>!l.some((q,j)=>j!==i&&Math.hypot(q.x-e.x,q.y-e.y)<.12))};
-const vuelta=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<=-Math.PI)a+=2*Math.PI;return a};
 /* acomoda una pieza de riel (o una vía entera) para que su punta caiga justo en otra: gira y se arrima */
 T.arrimaVia=(o,no,libre)=>{const mis=T.puertos(o);if(!mis.length)return null;let m=null;for(const q of puertosLibres(no))for(const e of mis){const g=vuelta(q.a+Math.PI-e.a),c=Math.cos(g),s=Math.sin(g),dx=e.x-o.x,dy=e.y-o.y,x=q.x-(dx*c-dy*s),y=q.y-(dx*s+dy*c),lejos=libre?Math.hypot(x-o.x,y-o.y):Math.hypot(q.x-e.x,q.y-e.y);if(lejos>(libre?.95:.55)||!libre&&Math.abs(g)>.9)continue;const v=lejos+Math.abs(g)*(libre?.25:.12);if(!m||v<m.v)m={v,x:Math.round(x*100)/100,y:Math.round(y*100)/100,r:Math.round((((o.r||0)+g/G2)%360+360)%360*100)/100}}return m};
 T.engancha=(n,x,y,no)=>{let m=null;for(const[id,o]of T.trazosDe(n)){if(id===no)continue;const c=T.linea2(o),R=Math.max(.45,Math.min(.8,c.W*o.s*.45));if(!c.ce&&!o.pz)puntas(o).forEach((p,i)=>{const d=Math.hypot(p[0]-x,p[1]-y);if(d<R&&(!m||!m.punta||d<m.d))m={id,punta:i+1,p,d}});if(!m){const q=T.sobreTrazo(o,x,y);if(q.d<R*.9){const l=T.trazoMapa(o)[q.i];m={id,punta:0,p:l,d:q.d,o,i:q.i}}}}

@@ -49,3 +49,7 @@ Para agregar uno: dibuja su tramo en `3d/tiras.py` (`python3 tiras.py L 40 170 n
 Para que dos iguales se junten: `fun('tierra',4)` en vez de `dob(...)` hace una sola superficie con un suelo del Taller (tierra, arena); `une=1` corta donde se encuentran (adoquín, alfombras, puentes). La orilla de pasto sale de `3d/orla.py`.
 
 Piezas de la paleta que valen como trazos y se funden con lo dibujado: rieles (tabla `RI`) y abismos (tabla `HO`), al principio de `taller/tiras.js`. En `RI` van sus líneas en casillas desde el centro de la pieza; con 0 la pieza se queda como imagen y solo se engancha por las puntas. `cruza=1` hace los cruces y desvíos de las vías; `hoyo=1` dibuja un abismo.
+
+## Barcos
+
+`3d/barcos.py` dibuja cascos, velas y cosas de cubierta (hojas H1, H2, H3, V, D y T; por ejemplo `python3 barcos.py V 40 150`), `3d/espuma.py` la espuma, y `barcos_lista.py` agrega todo con sus reglas. El paso `casco` usa `borde` (líneas que nadie cruza a pie, salvo por un `puente` puesto encima) y `piso` (cubierta donde se camina aunque abajo haya agua). En los trazos, `punta='nave'` da la forma de barco y la capa `bordo` pone la borda alrededor.
