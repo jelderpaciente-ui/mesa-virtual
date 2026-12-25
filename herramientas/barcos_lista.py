@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Agrega de una vez los barcos (3d/barcos2.py, 3d/cosas_mar.py y 3d/espuma.py) al Taller: python3 barcos_lista.py [carpeta de PNG]"""
+"""Agrega de una vez los barcos (3d/barcos2.py, 3d/cosas_mar.py y 3d/espuma.py) al Taller: python3 barcos_lista.py [carpeta de PNG]. Con --reglas solo cambia las reglas y no toca las imagenes"""
 import os,sys,json,subprocess
 from PIL import Image
-A=os.path.dirname(os.path.abspath(__file__));OUT=sys.argv[1] if len(sys.argv)>1 else A+'/3d/out';TA=os.environ.get('TALLER') or A+'/../taller'
+A=os.path.dirname(os.path.abspath(__file__));SOLO='--reglas' in sys.argv and not sys.argv.remove('--reglas');OUT=sys.argv[1] if len(sys.argv)>1 else A+'/3d/out';TA=os.environ.get('TALLER') or A+'/../taller'
+# al navegar se abren las velas: pieza cerrada -> (pieza abierta, [(x de la verga desde el centro del casco, largo de la vela)])
+VELAS=dict(galeon_palos=('galeon_velas',[(-.39,2.4),(6.7,2.4),(-6.27,2.4),(8.8,4.8)]),carabela_palos=('carabela_velas',[(-.26,2.2),(4.6,2.),(-4.55,1.8),(5.95,3.8)]),velero_palos=('velero_velas',[]),drakkar_remos=('drakkar_velas',[(.30,1.9)]),vela_recogida=('vela',[(-.1,1.7)]))
 PPU=dict(G=112,C=135,N=140,B=160,V=160,D=220,E=170)
 VIEJO=('carabela_popa','carabela_proa','galeon_popa','galeon_proa') # ya van dentro del barco; quedan solo para mapas hechos antes
 L='''galeon|Galeón|G|casco|.15
@@ -71,18 +73,23 @@ pilotes|Pilotes amarrados|D|tope|1
 bolardo|Bolardo con cabo|D|dificil|1
 tablas_flotando|Restos flotando|D|dificil|1
 estela|Estela de barco|E|libre|.05'''
+def centro(n):
+    """centro de la imagen recortada, medido desde el centro del casco (x a la derecha, y hacia abajo)"""
+    ppu=PPU[next(l.split('|')[2] for l in L.split('\n') if l.split('|')[0]==n)];im=Image.open(f'{OUT}/barco_{n}.png');b=im.getchannel('A').point(lambda v:255 if v>6 else 0).getbbox();return ((b[0]+b[2])/2-im.width/2)/ppu-CAS.get('barco_'+n,{}).get('dx',0),((b[1]+b[3])/2-im.height/2)/ppu
 env={**os.environ,'TALLER':TA};LI=TA+'/extra/lista.json';CAS=json.load(open(OUT+'/cascos.json'))
 def corre(*a): r=subprocess.run([sys.executable,A+'/agrega.py',*a],capture_output=True,text=True,env=env);print((r.stdout+r.stderr).strip()[-160:])
-for l in L.split('\n'):
+for l in [] if SOLO else L.split('\n'):
     i,n,g,paso,z,*x=l.split('|');corre(f'{OUT}/barco_{i}.png','barco_'+i,'--nombre',n,'--cat','barco','--catnombre','Barcos','--ppu',str(PPU[g]),'--paso',paso,'--altura',z,'--sin-realce',*x)
-for i,n in(('cubG','Cubierta de barco'),('cuboG','Cubierta de barco oscura')): corre(f'{OUT}/t_{i}.png','madera_de_barco'+('_oscura' if i=='cuboG' else ''),'--nombre',n,'--suelo','--lado','4')
+for i,n in() if SOLO else(('cubG','Cubierta de barco'),('cuboG','Cubierta de barco oscura')): corre(f'{OUT}/t_{i}.png','madera_de_barco'+('_oscura' if i=='cuboG' else ''),'--nombre',n,'--suelo','--lado','4')
 J=json.load(open(LI,encoding='utf8'));orden={'barco_'+l.split('|')[0]:k for k,l in enumerate(L.split('\n'))}
 for p in J['piezas']:
     n=p['id'][6:]
     if p['id'].startswith('barco_') and n in VIEJO: p['viejo']=True
     if p['id'] in CAS: # borda y cubierta, medidas desde el centro de la imagen recortada
-        c=CAS[p['id']];ppu=PPU[next(l.split('|')[2] for l in L.split('\n') if l.split('|')[0]==n)];im=Image.open(f'{OUT}/{p["id"]}.png');b=im.getchannel('A').point(lambda v:255 if v>6 else 0).getbbox();dx,dy=((b[0]+b[2])/2-im.width/2)/ppu-c['dx'],((b[1]+b[3])/2-im.height/2)/ppu
-        r=lambda P:[[round(x-dx,2),round(-y-dy,2)] for x,y in P];p['borde'],p['piso']=[r(q) for q in c['borde']],r(c['piso'])
+        dx,dy=centro(n);c=CAS[p['id']];r=lambda P:[[round(x-dx,2),round(-y-dy,2)] for x,y in P];p['borde'],p['piso']=[r(q) for q in c['borde']],r(c['piso'])
+    if n.startswith('balsa'): p['flota']=True
+    if p['id'].startswith('barco_') and n in VELAS: # donde cae la imagen con velas abiertas respecto de la cerrada
+        a,pa=VELAS[n];(dx,dy),(ex,ey)=centro(n),centro(a);p['velas']=dict(n='barco_'+a,ox=round(ex-dx,3),oy=round(ey-dy,3),palos=[[round(x-dx,2),l] for x,l in pa])
 I=[k for k,p in enumerate(J['piezas']) if p['id'] in orden];Q=sorted((J['piezas'][k] for k in I),key=lambda p:orden[p['id']])
 for k,q in zip(I,Q): J['piezas'][k]=q
 open(LI,'w',encoding='utf8').write('{"categorias":'+json.dumps(J['categorias'],ensure_ascii=False)+',\n"piezas":[\n'+',\n'.join(json.dumps(p,ensure_ascii=False) for p in J['piezas'])+'\n]}\n')

@@ -56,6 +56,8 @@ Los barcos son piezas completas: casco, cubiertas a varios niveles, escaleras, b
 
 En `3d/`: `telas.py` (con `tela.c`) simula banderas y velas con viento y las guarda en `sim/`; `mar.py` tiene los materiales gastados; `barcos2.py` hace los barcos (hojas S1 a S6) y `cosas_mar.py` lo demás (hojas V, D y T). Orden: `python3 telas.py`, `python3 barcos2.py S1 28 112`, `python3 cosas_mar.py D 28 220`, y al final `barcos_lista.py` agrega todo con sus reglas. `barcos2.py` también escribe `out/cascos.json` con la borda y la cubierta de cada barco. El piso (hoja T) se guarda además como `t_cubG.png` y `t_cuboG.png`, y `t_cub.png` y `t_cubo.png` se reducen a 680 px para los trazos.
 
+En la mesa los barcos (`borde`) y las balsas (`flota`) llegan sueltos y se llevan lo que tienen encima. `velas` dice qué pieza se muestra mientras navega y de dónde sale cada vela. `barcos_lista.py --reglas` cambia solo estas reglas, sin tocar las imágenes.
+
 Una pieza o un trazo con `viejo` no aparece en las listas, pero los mapas que ya lo usan se siguen viendo.
 
 El paso `casco` usa `borde` (líneas que nadie cruza a pie, salvo por un `puente` puesto encima) y `piso` (cubierta donde se camina aunque abajo haya agua). En los trazos, `punta='nave'` da la forma de barco y la capa `bordo` pone la borda alrededor.

@@ -4126,6 +4126,7 @@ button:active:not(:disabled){transform:scale(.97)}
     <li><b>Sigilo (🥷, tecla Q):</b> el jugador (o el DM) activa el sigilo de un PJ y le pone un «valor de sigilo» (por defecto 10). Se ve semitransparente, y si su valor es mayor que el número de «Detección» del enemigo en patrulla, este no lo ve. Se rompe solo al atacar o lanzar un hechizo.</li>
     <li><b>Patrullas (DM, 🚶 tecla T):</b> elige un enemigo, pulsa «Trazar ruta» y haz clic en los puntos del recorrido (Enter o clic derecho para terminar, Retroceso quita el último punto). Se mueve solo en bucle o ida y vuelta y se frena cuando un PJ entra en su <i>rango de detención</i> (en casillas) y no logra esconderse con el sigilo; en ese momento se frena, queda <i>alertado</i> (no vuelve a patrullar hasta que pulses «🛑 Calmar») y dice a gritos la frase que le escribas (con una voz de fantasía a elegir —orco, trasgo, ogro, espectro, hechicero, dragón— si tienes el sonido 🔊 activado, y un globo de texto). Dos fichas no se quedan en la misma casilla mientras se mueven solas (se puede desactivar en la pestaña Mesa). Los demás enemigos que estén dentro del <i>radio del grito</i> —o que entren en él mientras el vigía siga alerta— lo oyen y van hacia allá rodeando los muros, moviéndose solo los pies que tengan por turno (30 por defecto); cuando quieras que avancen otro turno pulsa «📣 Mover alertados» (abajo, al centro); en la pestaña Mesa puedes pausar todas las patrullas.</li>
     <li><b>Muros limitantes, agua y terreno difícil (DM):</b> en la herramienta 🧱 Muros hay tres tipos nuevos. El <i>muro limitante</i> frena el paso de las fichas (enemigos incluidos) pero no tapa la luz ni la vista, así que sirve para encerrar zonas oscuras sin esconder el mapa; los voladores lo pasan. La <i>zona de agua</i> (cierra el contorno) deja a las fichas solo acuáticas dentro de ella; las demás la cruzan con la mitad de movimiento. El <i>terreno difícil</i> también da la mitad de movimiento. En el panel de cada ficha eliges si es 🦶 terrestre, 🌊 acuática y/o 🪽 voladora, y si el terreno difícil le afecta. Los jugadores no ven el agua ni el terreno difícil: solo les sale una alerta al entrar. Los enemigos buscan el camino más barato: rodean el lago por un puente si les sale mejor, cruzan el agua si es la única vía o compensa, y no terminan su turno a medias dentro del agua si pueden evitarlo. Todo se desactiva en la pestaña Mesa.</li>
+    <li><b>Barcos (DM):</b> los barcos y balsas de un mapa del Taller se arrastran desde la cubierta cuando quieras. Se llevan a los personajes, los PNJ, los objetos, los efectos y los dibujos que tengan encima, y la borda se mueve con ellos. Los que tienen la vela recogida la abren al navegar. Con el barco seleccionado, el punto de arriba lo gira. Clic derecho &gt; Bloquear lo deja fijo.</li>
     <li><b>Objetos sueltos del Taller (DM):</b> los muebles, cofres y cosas de un mapa del Taller llegan como objetos aparte, bloqueados. Clic derecho (o mantén pulsado) sobre uno para desbloquearlo y arrastrarlo, o sobre el piso para desbloquearlos todos. Con «Dejar que los jugadores lo muevan», ellos también lo arrastran.</li>
     <li><b>Cerraduras con puzle:</b> el DM hace clic derecho en una puerta o un cofre y elige «Ponerle cerradura con puzle». El jugador acerca su ficha y toca dos veces: tira 1d20 más su Juego de manos, y cuanto mejor le salga, más fácil es el puzle. Con un 1 se rompen sus herramientas hasta que el DM le dé otras.</li>
     <li><b>Copiar y pegar:</b> selecciona fichas, objetos o efectos y pulsa Ctrl+C (Ctrl+X corta); luego Ctrl+V los pega donde esté el cursor, o usa «Pegar aquí» en el menú del clic derecho. Los mapas no se copian: para eso está «Duplicar mapa». El DM también puede seleccionar, copiar y eliminar PJ en grupo (las copias quedan a cargo del DM).</li>
@@ -4473,6 +4474,8 @@ function kidsOf(k) {
 }
 function followKids(k, dx, dy, depth) {
   if (!dx && !dy || depth > 6) return;
+  const pb = item(k);
+  if (pb && pb.d.bar) return;
   for (const kd of kidsOf(k)) {
     if (dragSet && dragSet.has(kd.k)) continue;
     if (kd.col === "npcs" && !isDM()) continue;
@@ -4597,10 +4600,11 @@ function drawBump(c, z, now) {
   c.restore();
 }
 function save(col, id, patch, opt) {
+  const libre = !!(opt && opt.carga);
   if (col === "scenes") MAC.clear();
   if (("x" in patch || "y" in patch) && (col === "pcs" || col === "npcs")) {
     const c0 = S[col].get(id);
-    if (c0 && wallsBlock(col, c0)) {
+    if (c0 && !libre && wallsBlock(col, c0)) {
       const ox = num(c0.x, 0), oy = num(c0.y, 0), r = wallStop(ox, oy, num(patch.x, ox), num(patch.y, oy), !!(opt && opt.free));
       if (r) {
         wallBump(r);
@@ -4614,7 +4618,7 @@ function save(col, id, patch, opt) {
         }
       }
     }
-    if (c0 && ("x" in patch || "y" in patch) && isCr(col, c0)) {
+    if (c0 && !libre && ("x" in patch || "y" in patch) && isCr(col, c0)) {
       const ox = num(c0.x, 0), oy = num(c0.y, 0), sg = limitSegs(c0, ox, oy);
       if (sg) {
         const r = segStop(sg, ox, oy, num(patch.x, ox), num(patch.y, oy), !!(opt && opt.free));
@@ -4632,7 +4636,7 @@ function save(col, id, patch, opt) {
       }
     }
   }
-  if (("x" in patch || "y" in patch) && (col === "pcs" || col === "npcs") && !isDM()) {
+  if (!libre && ("x" in patch || "y" in patch) && (col === "pcs" || col === "npcs") && !isDM()) {
     const c1 = S[col].get(id);
     if (c1) zoneAlert(c1, num(c1.x, 0), num(c1.y, 0), num("x" in patch ? patch.x : c1.x, 0), num("y" in patch ? patch.y : c1.y, 0));
   }
@@ -4657,13 +4661,15 @@ function save(col, id, patch, opt) {
     fdx = num(patch.x, cur.x) - num(cur.x, 0);
     fdy = num(patch.y, cur.y) - num(cur.y, 0);
   }
+  if (cur && cur.bar && !libre && !(opt.depth > 6) && ["x", "y", "rot"].some((q) => q in patch && patch[q] !== cur[q])) zarpa(col + "/" + id);
   if (cur) Object.assign(cur, patch);
   else {
     cur = { ...patch };
     m.set(id, cur);
     rebuild();
   }
-  if (fdx || fdy) followKids(col + "/" + id, fdx, fdy, (opt.depth || 0) + 1);
+  if (VJ.size && !libre && (col === "pcs" || col === "npcs") && ("x" in patch || "y" in patch || "rot" in patch)) pisaCubierta(col + "/" + id, num(cur.x, 0), num(cur.y, 0), num(cur.rot, 0));
+  if ((fdx || fdy) && !cur.bar) followKids(col + "/" + id, fdx, fdy, (opt.depth || 0) + 1);
   dirty = true;
   if (!opt.slow) uiDirty = true;
   if (!db) return;
@@ -4771,6 +4777,14 @@ function ingest(col, snap) {
     }
     if (pend.has(k) || inflight.has(k) || timers[k] || dragKey === k || dragSet && dragSet.has(k)) continue;
     const nd = { ...c.doc.data() }, old = S[col].get(id);
+    if (VJ.size && c.type === "modified" && (col === "pcs" || col === "npcs")) {
+      const vj = recibeABordo(k, nd, old);
+      if (vj) {
+        if (vj === 2) ch = true;
+        continue;
+      }
+      if (old && (nd.x !== old.x || nd.y !== old.y)) setTimeout(() => S[col].has(id) && pisaCubierta(k, nd.x, nd.y, num(nd.rot, 0)), 0);
+    }
     if (old && c.type === "modified" && (col === "pcs" || col === "npcs") && typeof nd.x === "number" && typeof old.x === "number") {
       if (nd.x !== old.x || nd.y !== old.y) {
         if (isDM() && (col === "pcs" && nd.own !== S.me.id || window.__mueble === k)) {
@@ -6220,7 +6234,7 @@ function seenAt(x, y) {
   const l = toLocal(m.s, x, y), px = clamp(Math.floor(l.x / e.fk), 0, e.W - 1), py = clamp(Math.floor(l.y / e.fk), 0, e.H - 1);
   return e.vdata[(py * e.W + px) * 4 + 3] > 70;
 }
-const WSK = { v: -1, real: [], limit: [], water: [], rough: [], waterSegs: [], puentes: [] };
+const WSK = { v: -1, real: [], limit: [], water: [], rough: [], waterSegs: [], puentes: [], fijos: [] };
 function polyOf(p) {
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
   for (const q of p) {
@@ -6241,6 +6255,7 @@ function wsk() {
   WSK.rough = [];
   WSK.waterSegs = [];
   WSK.puentes = [];
+  WSK.fijos = [];
   for (const [, w] of S.walls) {
     const k = w.k || "wall", p = Array.isArray(w.pts) ? w.pts.map((q) => [num(q[0], 0), num(q[1], 0)]) : [];
     if (p.length < 2) continue;
@@ -6248,7 +6263,10 @@ function wsk() {
     for (let i = 0; i + 1 < p.length; i++) sg.push([p[i][0], p[i][1], p[i + 1][0], p[i + 1][1]]);
     if (k === "limit") WSK.limit.push(...sg);
     else if (k === "water" && w.br) {
-      if (p.length >= 3) WSK.puentes.push(polyOf(p));
+      if (p.length >= 3) {
+        WSK.puentes.push(polyOf(p));
+        if (!w.cs) WSK.fijos.push(polyOf(p));
+      }
     } else if (k === "water") {
       WSK.waterSegs.push(...sg);
       if (p.length >= 3) {
@@ -6269,7 +6287,7 @@ function wsk() {
   }
   const dif = [];
   for (const [i, d] of S.npcs) {
-    if (!d.cq || !Array.isArray(d.pol) || d.pol.length < 3) continue;
+    if (d.cq !== "limit" && d.cq !== "rough" || !Array.isArray(d.pol) || d.pol.length < 3) continue;
     const tw = TW.get("npcs/" + i), x = tw ? tw.tx : num(d.x, 0), y = tw ? tw.ty : num(d.y, 0), a = num(d.rot, 0) * Math.PI / 180, co = Math.cos(a), si = Math.sin(a), w = num(d.w, 70), h = num(d.h, 70);
     const p = d.pol.map((q) => {
       const u = num(q[0], 0) * w, v2 = num(q[1], 0) * h;
@@ -6283,6 +6301,7 @@ function wsk() {
     WSK.rough.push({ pts: [], x0: 1, x1: 0, y0: 1, y1: 0 });
     WSK.rough.ob = dif;
   }
+  muroBarcos(WSK);
   return WSK;
 }
 function inPoly(pl, x, y) {
@@ -6449,6 +6468,13 @@ function drawZones(c, z) {
   const W = wsk();
   if (!W.water.length && !W.rough.length) return;
   c.save();
+  for (const o of W.cub || []) {
+    c.beginPath();
+    c.rect(-1e6, -1e6, 2e6, 2e6);
+    o.pts.forEach((q, i) => c[i ? "lineTo" : "moveTo"](q[0], q[1]));
+    c.closePath();
+    c.clip("evenodd");
+  }
   c.lineJoin = "round";
   for (const [list, fill, stroke, pk] of [[W.water, "rgba(58,160,255,.26)", "rgba(130,205,255,.95)", "water"], [W.rough, "rgba(196,134,58,.22)", "rgba(230,170,90,.9)", "rough"]]) {
     for (const pl of list) {
@@ -7091,7 +7117,8 @@ function drawTok(c, it, t, z) {
   }
   const im = tokImg(d);
   if (d.shp === "free") {
-    if (im) c.drawImage(im, -w / 2, -h / 2, w, h);
+    if (im && d.vel) drawVelas(c, it, im, w, h);
+    else if (im) c.drawImage(im, -w / 2, -h / 2, w, h);
     else {
       c.fillStyle = rgba(kc, 0.35);
       c.strokeStyle = kc;
@@ -7483,6 +7510,7 @@ function render(t) {
       label(c, (m.s.hid ? "\u{1F648} " : "") + (m.s.lk ? "\u{1F512} " : "") + (m.s.nm || "Mapa"), p.x, p.y, z);
     }
   }
+  drawEstelas(c);
   for (const it0 of L.bg) {
     const it = G0.size && it0.d.mp && G0.has(it0.d.mp) ? { ...it0, d: conMapa(it0.d) } : it0;
     if (inV(it.d.x, it.d.y, Math.max(num(it.d.w, gs), num(it.d.h, gs))) && canSee(it)) drawTok(c, it, t, z);
@@ -7857,6 +7885,7 @@ let lastAnim = 0, rEma = 4, adSlow = 0, adFast = 0, adT = 0;
 function loop(ts) {
   requestAnimationFrame(loop);
   stepTW(ts);
+  barcosPaso(ts);
   patrolStep(ts);
   const t = ts / 1e3;
   if (prevOn) {
@@ -7919,6 +7948,7 @@ function hitTok(wx, wy) {
     for (let i = list.length - 1; i >= 0; i--) {
       const it = list[i];
       if (list === L.bg && (it.d.lk || !isDM() && !loMueve(it))) continue;
+      if (it.d.bar && !enPiso(it.d, wx, wy)) continue;
       if (!(it.col === "pcs" || canSee(it))) continue;
       const d = it.d, a = -num(d.rot, 0) * Math.PI / 180, dx = wx - d.x, dy = wy - d.y;
       const lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
@@ -8445,6 +8475,10 @@ function endPtr(e) {
     if (it) {
       const p = { x: it.d.x, y: it.d.y };
       if (isDM() && it.d.peq) p.enc = encimaDe(it);
+      else if (isDM() && it.d.enc) {
+        const b = item(it.d.enc);
+        if (b && b.d.bar && !enPiso(b.d, it.d.x, it.d.y)) p.enc = null;
+      }
       save(it.col, it.id, p);
     }
   } else if (a.type === "wdraw") {
@@ -8575,6 +8609,7 @@ function hitBgLocked(w) {
   for (let i = L.bg.length - 1; i >= 0; i--) {
     const d = L.bg[i].d, a = -num(d.rot, 0) * Math.PI / 180, dx = w.x - d.x, dy = w.y - d.y;
     const lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
+    if (d.bar && !enPiso(d, w.x, w.y)) continue;
     if (Math.abs(lx) <= num(d.w, gsz()) / 2 && Math.abs(ly) <= num(d.h, gsz()) / 2) return L.bg[i];
   }
   return null;
@@ -9663,7 +9698,7 @@ function patrolStep(ts) {
     const p = d.pt;
     if (!p || !p.on || d.ao || !Array.isArray(p.pts) || !p.pts.length) continue;
     const key = "npcs/" + id;
-    if (dragKey === key || dragSet && dragSet.has(key)) continue;
+    if (dragKey === key || dragSet && dragSet.has(key) || VJ.size && enViaje(key)) continue;
     const sig2 = p.pts.length + ":" + p.pts[0] + ":" + p.pts[p.pts.length - 1];
     let r = PR.get(key);
     if (!r || r.sig !== sig2) {
@@ -11579,6 +11614,454 @@ function murosSiguen(id) {
     }
   }, 160);
 }
+/* ---------- barcos: se mueven con todo lo que llevan encima ---------- */
+/* VJ: barcos en marcha. Solo viaja por la red la posici\xF3n del barco; cada pantalla coloca a los de a bordo. Al parar se guardan. */
+const VJ = new Map(), BS = new Map();
+const enViaje = (k) => {
+  for (const v of VJ.values()) if (v.m.has(k)) return v;
+  return null;
+};
+const poseB = (k, d) => {
+  const w = TW.get(k);
+  return { x: w ? w.tx : num(d.x, 0), y: w ? w.ty : num(d.y, 0), r: num(d.rot, 0) };
+};
+const aB = (p, x, y) => {
+  const a = -p.r * Math.PI / 180, dx = x - p.x, dy = y - p.y;
+  return [dx * Math.cos(a) - dy * Math.sin(a), dx * Math.sin(a) + dy * Math.cos(a)];
+};
+const deB = (p, u, v) => {
+  const a = p.r * Math.PI / 180;
+  return [p.x + u * Math.cos(a) - v * Math.sin(a), p.y + u * Math.sin(a) + v * Math.cos(a)];
+};
+const g360 = (a) => (a % 360 + 360) % 360;
+function enPiso(d, x, y, p) {
+  if (!Array.isArray(d.pi) || d.pi.length < 3) return dentroDe(d, x, y);
+  const q = aB(p || { x: num(d.x, 0), y: num(d.y, 0), r: num(d.rot, 0) }, x, y), u = q[0] / num(d.w, 70), v = q[1] / num(d.h, 70), l = d.pi;
+  let r = false;
+  for (let i = 0, j = l.length - 1; i < l.length; j = i++) if (l[i][1] > v !== l[j][1] > v && u < (l[j][0] - l[i][0]) * (v - l[i][1]) / (l[j][1] - l[i][1]) + l[i][0]) r = !r;
+  return r;
+}
+const lleva = (k2, d) => d.enc !== k2 && !d.anc && d.kind === "obj" && d.mp === void 0 && d.lay === "bg" && d.lk ? false : true;
+function aBordo(k) {
+  const m = /* @__PURE__ */ new Map(), cola = [k];
+  while (cola.length) {
+    const q = cola.pop(), it = item(q);
+    if (!it) continue;
+    const mete = (k2, col, id, d) => {
+      if (k2 === k || m.has(k2) || dragSet && dragSet.has(k2)) return;
+      m.set(k2, { col, id, d });
+      cola.push(k2);
+    };
+    for (const h of kidsOf(q)) mete(h.k, h.col, h.id, h.d);
+    if (!it.d.bar) continue;
+    const p = poseB(q, it.d), ar = num(it.d.w, 70) * num(it.d.h, 70) * 0.8;
+    for (const col of ["pcs", "npcs"]) for (const [id, d] of S[col]) {
+      const k2 = col + "/" + id;
+      if (k2 === q || m.has(k2) || d.enc && d.enc !== q || num(d.w, 70) * num(d.h, 70) > ar || !lleva(q, d)) continue;
+      const w = TW.get(k2);
+      if (enPiso(it.d, w ? w.tx : num(d.x, 0), w ? w.ty : num(d.y, 0), p)) mete(k2, col, id, d);
+    }
+  }
+  return m;
+}
+const r2 = (v) => Math.round(v * 100) / 100;
+function carga(k, p) {
+  const l = [];
+  for (const [k2, q] of aBordo(k)) {
+    const d = q.d, w = TW.get(k2), x = w ? w.tx : num(d.x, 0), y = w ? w.ty : num(d.y, 0), o = aB(p, x, y), e = { k: k2, u: r2(o[0]), v: r2(o[1]), x: num(x, 0), y: num(y, 0) };
+    if (d.kind === "obj") {
+      e.g = r2(num(d.rot, 0) - p.r);
+      e.r = num(d.rot, 0);
+    }
+    if (q.col === "npcs" && d.pt && Array.isArray(d.pt.pts) && d.pt.pts.length) e.pt = d.pt.pts.map((a) => aB(p, num(a[0], 0), num(a[1], 0)).map(r2));
+    l.push(e);
+  }
+  const b = item(k).d, sobre = (x, y) => enPiso(b, x, y, p);
+  for (const [id, d] of S.fx) if (!d.att && sobre(num(d.x, 0), num(d.y, 0))) {
+    const o = aB(p, num(d.x, 0), num(d.y, 0));
+    l.push({ k: "fx/" + id, u: r2(o[0]), v: r2(o[1]), x: d.x, y: d.y });
+  }
+  for (const [id, d] of S.draw) {
+    if (d.t === "pen") {
+      const pts = Array.isArray(d.pts) ? d.pts : [], c = pts[pts.length >> 1];
+      if (c && sobre(num(c[0], 0), num(c[1], 0))) l.push({ k: "draw/" + id, pt: pts.map((a) => aB(p, num(a[0], 0), num(a[1], 0)).map(r2)) });
+    } else if (sobre(num(d.x, 0), num(d.y, 0))) l.push({ k: "draw/" + id, pt: [[num(d.x, 0), num(d.y, 0)], [num(d.x2, 0), num(d.y2, 0)]].map((a) => aB(p, a[0], a[1]).map(r2)), z: 1 });
+  }
+  return l;
+}
+const emB = (t, d) => {
+  try {
+    if (room) Promise.resolve(room.emit(t, d)).catch(() => {
+    });
+  } catch (e) {
+  }
+};
+function nuevoViaje(k, l, yo) {
+  const v = { k, yo, t: performance.now(), m: new Map(l.map((e) => [e.k, e])) };
+  VJ.set(k, v);
+  return v;
+}
+/* antes de mover o girar un barco */
+function zarpa(k) {
+  const it = item(k);
+  if (!it) return;
+  let v = VJ.get(k);
+  if (v && !v.fin) {
+    v.yo = true;
+    v.t = performance.now();
+    return;
+  }
+  if (v) guardaViaje(v);
+  const p = poseB(k, it.d), l = carga(k, p);
+  v = nuevoViaje(k, l, true);
+  const b = BS.get(k);
+  if (b) b.x = null;
+  emB("viaje", { k, l, p: [p.x, p.y, p.r] });
+}
+function llegaViaje(m) {
+  const d = m.data;
+  if (m.isMe || !d || typeof d.k !== "string" || !Array.isArray(d.l) || d.l.length > 900) return;
+  const it = item(d.k);
+  if (!it || !it.d.bar) return;
+  nuevoViaje(d.k, d.l.filter((e) => e && typeof e.k === "string" && e.k !== d.k && /^(pcs|npcs|fx|draw)\/[\w.-]+$/.test(e.k)), false);
+}
+function llegaFin(m) {
+  const d = m.data, v = !m.isMe && d && VJ.get(d.k);
+  if (!v || v.yo) return;
+  v.fin = performance.now();
+  v.guarda = !!d.g;
+}
+/* pone a cada uno en su lugar sobre la cubierta */
+function colocaCarga(v, it) {
+  const d = it.d, p = { x: num(d.x, 0), y: num(d.y, 0), r: num(d.rot, 0) }, b = v.u;
+  if (b && b.x === p.x && b.y === p.y && b.r === p.r && b.n === v.n) return false;
+  v.u = { ...p, n: v.n };
+  for (const e of v.m.values()) {
+    if (dragKey === e.k || dragSet && dragSet.has(e.k)) continue;
+    const i = e.k.indexOf("/"), col = e.k.slice(0, i), o = S[col] && S[col].get(e.k.slice(i + 1));
+    if (!o) continue;
+    if (col === "draw") {
+      const q = e.pt.map((a) => deB(p, a[0], a[1]).map((n) => Math.round(n * 10) / 10));
+      if (e.z) Object.assign(o, { x: q[0][0], y: q[0][1], x2: q[1][0], y2: q[1][1] });
+      else o.pts = q;
+      continue;
+    }
+    const q = deB(p, e.u, e.v);
+    TW.delete(e.k);
+    o.x = q[0];
+    o.y = q[1];
+    if (e.g !== void 0) o.rot = g360(p.r + e.g);
+  }
+  S._ov = (S._ov || 0) + 1;
+  dirty = true;
+  return true;
+}
+function guardaViaje(v) {
+  VJ.delete(v.k);
+  const it = item(v.k), a = performance.now();
+  if (!it) return;
+  v.n = -1;
+  colocaCarga(v, it);
+  if (!(isDM() && (v.yo || v.guarda && window.__mesa && window.__mesa.isHost()))) return;
+  const p = { x: num(it.d.x, 0), y: num(it.d.y, 0), r: num(it.d.rot, 0) }, op = { depth: 9, carga: true };
+  for (const e of v.m.values()) {
+    const i = e.k.indexOf("/"), col = e.k.slice(0, i), id = e.k.slice(i + 1), o = S[col] && S[col].get(id);
+    if (!o || dragSet && dragSet.has(e.k)) continue;
+    if (col === "draw") {
+      save(col, id, e.z ? { x: o.x, y: o.y, x2: o.x2, y2: o.y2 } : { pts: o.pts }, op);
+      continue;
+    }
+    const f = o.kind === "obj" ? 10 : 1, q = { x: Math.round(num(o.x, 0) * f) / f, y: Math.round(num(o.y, 0) * f) / f };
+    if (e.g !== void 0) q.rot = Math.round(num(o.rot, 0) * 10) / 10;
+    if (e.pt) q.pt = { ...o.pt, pts: e.pt.map((b) => deB(p, b[0], b[1]).map(Math.round)) };
+    save(col, id, q, op);
+    if (e.pt) {
+      const r = PR.get(e.k), l = q.pt.pts;
+      if (r) {
+        r.sig = l.length + ":" + l[0] + ":" + l[l.length - 1];
+        r.rt = null;
+        r.fx = q.x;
+        r.fy = q.y;
+      }
+    }
+  }
+  const s = BS.get(v.k);
+  if (s) s.fin = a;
+}
+/* alguien de a bordo se movi\xF3 por su cuenta mientras el barco navega */
+function pisaCubierta(k, x, y, rot) {
+  for (const v of VJ.values()) {
+    const it = item(v.k);
+    if (!it || k === v.k) continue;
+    const p = poseB(v.k, it.d), e = v.m.get(k), en = enPiso(it.d, x, y, p);
+    if (e) {
+      const o = aB(p, x, y);
+      e.u = o[0];
+      e.v = o[1];
+      e.x = x;
+      e.y = y;
+      if (e.g !== void 0 && rot !== void 0) e.g = rot - p.r;
+      v.n = (v.n || 0) + 1;
+      const d = item(k);
+      if (!en && !(d && d.d.enc === v.k)) v.m.delete(k);
+    } else if (en && v.yo) {
+      const l = carga(v.k, p);
+      v.m = new Map(l.map((q) => [q.k, q]));
+      emB("viaje", { k: v.k, l, p: [p.x, p.y, p.r] });
+    }
+  }
+}
+/* llega de la red un cambio de alguien que va a bordo: su posici\xF3n guardada puede ser la de antes de zarpar */
+function recibeABordo(k, nd, old) {
+  const v = enViaje(k);
+  if (!v || !old || typeof nd.x !== "number") return false;
+  const e = v.m.get(k), mv = Math.abs(nd.x - num(e.x, 0)) > 0.06 || Math.abs(nd.y - num(e.y, 0)) > 0.06 || e.r !== void 0 && num(nd.rot, 0) !== e.r;
+  if (mv) {
+    pisaCubierta(k, nd.x, nd.y, num(nd.rot, 0));
+    e.r = e.r === void 0 ? e.r : num(nd.rot, 0);
+  }
+  const { x, y, rot, ...q } = nd, z = nd.z !== old.z || nd.lay !== old.lay;
+  Object.assign(old, q);
+  if (e.g === void 0) old.rot = rot;
+  dirty = true;
+  uiDirty = true;
+  return z ? 2 : 1;
+}
+let bpT = 0, BVIVO = false;
+function barcosPaso(ts) {
+  const dt = Math.min(100, Math.max(1, ts - bpT));
+  bpT = ts;
+  if (!VJ.size && !BVIVO) return;
+  const now = performance.now();
+  for (const v of [...VJ.values()]) {
+    const it = item(v.k);
+    if (!it) {
+      VJ.delete(v.k);
+      continue;
+    }
+    const mov = colocaCarga(v, it), qui = !TW.has(v.k);
+    navega(v, it, now, mov);
+    if (mov) v.t = now;
+    if (v.yo) {
+      if (now - v.t > 380 && qui && dragKey !== v.k && !(dragSet && dragSet.has(v.k))) {
+        const g = !isDM();
+        guardaViaje(v);
+        emB("viajefin", { k: v.k, g });
+      }
+    } else if (v.fin ? qui && now - Math.max(v.fin, v.t) > 250 : now - v.t > 9e3) {
+      if (!v.fin) v.guarda = true;
+      guardaViaje(v);
+    }
+  }
+  BVIVO = false;
+  for (const [k, b] of BS) {
+    const a = now - b.t < VELA_ESP && b.t ? 1 : 0;
+    if (b.p !== a) {
+      b.p = a ? Math.min(1, b.p + dt / 1100) : Math.max(0, b.p - dt / 1300);
+      dirty = true;
+    }
+    while (b.e && b.e.length && now - b.e[0].t > ESTELA_T) b.e.shift();
+    if (b.p || a || b.e && b.e.length) BVIVO = true;
+    else if (!VJ.has(k)) BS.delete(k);
+  }
+  if (BVIVO) dirty = true;
+}
+/* ---------- velas y estela ---------- */
+const VELA_ESP = 2600, ESTELA_T = 7e3;
+const bs = (k) => {
+  let b = BS.get(k);
+  if (!b) BS.set(k, b = { p: 0, t: 0, x: null, D: 0, e: [] });
+  return b;
+};
+function navega(v, it, now, mov) {
+  const d = it.d, b = bs(v.k), x = num(d.x, 0), y = num(d.y, 0);
+  if (b.x === null) {
+    b.x = b.ex = x;
+    b.y = b.ey = y;
+    return;
+  }
+  const s = Math.hypot(x - b.x, y - b.y);
+  b.x = x;
+  b.y = y;
+  if (s < 0.3) return;
+  b.t = now;
+  b.D += s;
+  for (const e of v.m.values()) {
+    const o = item(e.k);
+    if (o && o.d.vel && !o.d.bar) bs(e.k).t = now;
+  }
+  const gs = num(scAt(x, y).gs, 70), dx = x - b.ex, dy = y - b.ey, L2 = Math.hypot(dx, dy);
+  if (L2 < gs * 0.2) return;
+  b.ex = x;
+  b.ey = y;
+  if (L2 > gs * 9) return;
+  // rumbo suavizado: un pulso tembloroso no rompe la estela
+  const q0 = b.hx === void 0 || dx * b.hx + dy * b.hy < -0.3 * L2 ? 1 : 1 - Math.exp(-L2 / (gs * 2.2));
+  b.hx = (b.hx || 0) * (1 - q0) + dx / L2 * q0;
+  b.hy = (b.hy || 0) * (1 - q0) + dy / L2 * q0;
+  const hl = Math.hypot(b.hx, b.hy) || 1, ux = b.hx / hl, uy = b.hy / hl, a = num(d.rot, 0) * Math.PI / 180, w = num(d.w, 70), h = num(d.h, 70);
+  let f = -1e9, r = 1e9, l0 = 1e9, l1 = -1e9;
+  for (const q of Array.isArray(d.pi) && d.pi.length > 2 ? d.pi : [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]) {
+    const px = q[0] * w * Math.cos(a) - q[1] * h * Math.sin(a), py = q[0] * w * Math.sin(a) + q[1] * h * Math.cos(a), e = px * ux + py * uy, n = -px * uy + py * ux;
+    f = Math.max(f, e);
+    r = Math.min(r, e);
+    l0 = Math.min(l0, n);
+    l1 = Math.max(l1, n);
+  }
+  const W = wsk(), mar = (px, py) => !W.water.length || inZone(W.water, px, py) && !inZone(W.fijos, px, py), n = Math.min(12, Math.max(1, Math.round(L2 / (gs * 0.24))));
+  for (let i = 0; i < n; i++) {
+    const t = i / n, cx2 = x - dx * t, cy2 = y - dy * t, P = (e, m) => [cx2 + ux * e - uy * m, cy2 + uy * e + ux * m], A = P(f * 0.6, l0 * 0.62), B = P(f * 0.6, l1 * 0.62), C = P(r * 0.9, (l0 + l1) / 2);
+    b.e.push({ t: now - i, D: b.D - L2 * t, ux, uy, A, B, C, hw: (l1 - l0) / 2, gs, a: mar(...A), b: mar(...B), c: mar(...C), s: Math.random() * 1e3 | 0 });
+  }
+  if (b.e.length > 260) b.e.splice(0, b.e.length - 260);
+}
+let ESPU = null;
+function espumas() {
+  if (ESPU) return ESPU;
+  ESPU = [];
+  const N = 160;
+  for (let k = 0; k < 6; k++) {
+    const c = document.createElement("canvas");
+    c.width = c.height = N;
+    const g = c.getContext("2d"), im = g.createImageData(N, N), G = [3, 6, 12, 24, 47].map((n) => {
+      const v = new Float32Array((n + 1) * (n + 1));
+      for (let i = 0; i < v.length; i++) v[i] = Math.random();
+      return [n, v];
+    }), ru = (q, x, y) => {
+      const n = q[0], v = q[1], X = Math.min(0.9999, Math.max(0, x)) * n, Y = Math.min(0.9999, Math.max(0, y)) * n, i = X | 0, j = Y | 0, a = X - i, b = Y - j, u = a * a * (3 - 2 * a), w = b * b * (3 - 2 * b), p = j * (n + 1) + i;
+      return (v[p] * (1 - u) + v[p + 1] * u) * (1 - w) + (v[p + n + 1] * (1 - u) + v[p + n + 2] * u) * w;
+    }, hilo = (q, x, y) => 1 - Math.abs(ru(q, x, y) * 2 - 1);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const u0 = (x + 0.5) / N, v0 = (y + 0.5) / N, d = Math.hypot(u0 - 0.5, v0 - 0.5) * 2, u = u0 + (ru(G[1], u0, v0) - 0.5) * 0.12, v = v0 + (ru(G[1], v0, u0) - 0.5) * 0.12;
+      const red = Math.pow(hilo(G[2], u, v), 3) * 0.75 + Math.pow(hilo(G[3], u, v), 3) * 0.55 + Math.pow(hilo(G[4], u, v), 2) * 0.22, man = ru(G[0], u, v) * 0.6 + ru(G[2], v, u) * 0.4, bo = Math.max(0, 1 - d * d * (1.05 + 0.5 * man));
+      const a = Math.min(1, Math.max(0, red * 1.05 - 0.28 + (man - 0.5) * 0.7) * 1.25 + Math.max(0, man - 0.45) * 0.35) * Math.pow(bo, 0.8), i = (y * N + x) * 4;
+      im.data[i] = 206 + 46 * a;
+      im.data[i + 1] = 226 + 27 * a;
+      im.data[i + 2] = 230 + 24 * a;
+      im.data[i + 3] = 235 * a;
+    }
+    g.putImageData(im, 0, 0);
+    ESPU.push(c);
+  }
+  return ESPU;
+}
+function drawEstelas(c) {
+  if (!BS.size) return;
+  const now = performance.now(), E2 = espumas();
+  for (const [k, b] of BS) {
+    if (!b.e || !b.e.length) continue;
+    const it = item(k);
+    if (!it || !canSee(it)) continue;
+    c.save();
+    const m = mapAt(it.d.x, it.d.y);
+    if (m) {
+      const r = mapRect(m.s);
+      const q = [[0, 0], [r.w, 0], [r.w, r.h], [0, r.h]].map((e) => fromLocal(m.s, e[0], e[1]));
+      c.beginPath();
+      q.forEach((e, i) => c[i ? "lineTo" : "moveTo"](e.x, e.y));
+      c.clip();
+    }
+    const T0 = c.getTransform(), sello = (s, x, y, t, al, g) => {
+      c.setTransform(T0);
+      c.translate(x, y);
+      c.rotate(g + ((s * 53) % 100 / 100 - 0.5) * 0.5);
+      c.scale(s & 1 ? 1.75 : -1.75, s & 2 ? 1 : -1);
+      c.globalAlpha = al;
+      c.drawImage(E2[s % E2.length], -t / 2, -t / 2, t, t);
+    };
+    const fi = wsk().fijos, seco = (x, y) => fi.length && inZone(fi, x, y);
+    b.e.forEach((e, i) => {
+      const g = Math.atan2(e.uy, e.ux), a = Math.min(1, (now - e.t) / ESTELA_T), v = 1 - a, D = b.D - e.D, ab = Math.min(e.gs * 3.4, D * 0.22) + a * e.gs * 0.3, nx = -e.uy, ny = e.ux, z = ((e.s * 37) % 100) / 100 - 0.5, al = Math.pow(v, 1.6), en = Math.min(1, (now - e.t) / 220 + 0.35);
+      for (const [ok2, P, m, s] of [[e.a, e.A, -1, e.s], [e.b, e.B, 1, e.s + 3]]) {
+        if (!ok2) continue;
+        const x = P[0] + nx * ab * m, y = P[1] + ny * ab * m;
+        if (!seco(x, y)) sello(s, x + nx * z * e.gs * 0.3, y + ny * z * e.gs * 0.3, e.gs * (0.8 + a * 1.25), 0.9 * al * en, g + m * 0.2);
+        const x2 = x - nx * m * e.gs * 0.5, y2 = y - ny * m * e.gs * 0.5;
+        if (!LITE && !seco(x2, y2)) sello(s + 2, x2, y2, e.gs * (1.05 + a * 1.2), 0.3 * al * en, g + m * 0.2);
+      }
+      if (e.c) {
+        for (const q of LITE ? [z] : [z, -z * 0.6 + (z > 0 ? -0.2 : 0.2)]) {
+          const j = q * e.hw * 1.25 * (1 + a * 0.4), x = e.C[0] + nx * j, y = e.C[1] + ny * j;
+          if (!seco(x, y)) sello(e.s + 5, x, y, e.gs * (1 + a * 1.1), 0.7 * al * en, g);
+        }
+      }
+    });
+    c.restore();
+  }
+}
+/* las velas salen de su verga hacia adelante */
+function drawVelas(c, it, im, w, h) {
+  const d = it.d, v = d.vel, b = BS.get(it.k), p = b ? b.p : 0, ab = getImg("a" + v.a, "/_blob/" + v.a);
+  if (!p || !ab) return c.drawImage(im, -w / 2, -h / 2, w, h);
+  const W = w * num(v.w, 1), H = h * num(v.h, 1), X = w * num(v.x, 0) - W / 2, Y = h * num(v.y, 0) - H / 2;
+  if (p >= 1) return c.drawImage(ab, X, Y, W, H);
+  const pa = Array.isArray(v.pa) ? v.pa : [], a0 = c.globalAlpha, q = 1 - Math.pow(1 - p, 2.2);
+  c.drawImage(im, -w / 2, -h / 2, w, h);
+  if (!pa.length) {
+    c.globalAlpha = a0 * q;
+    c.drawImage(ab, X, Y, W, H);
+  } else for (const [e, al] of [[1, 0.35], [0.9, 0.6], [0.78, 1]]) {
+    c.save();
+    c.beginPath();
+    for (const t of pa) {
+      const l = num(t[1], 0.1) * w * q * e, x = num(t[0], 0) * w;
+      c.rect(t[2] ? x + num(t[1], 0.1) * w - l : x, -H, l, H * 2);
+    }
+    c.clip();
+    c.globalAlpha = a0 * al;
+    c.drawImage(ab, X, Y, W, H);
+    c.restore();
+  }
+  c.globalAlpha = a0;
+}
+/* la borda se abre donde hay una plancha o un muelle */
+function cortaBorda(s, ps) {
+  const x = s[0], y = s[1], dx = s[2] - x, dy = s[3] - y, t = [0, 1];
+  let toca = false;
+  for (const p of ps) {
+    if (Math.max(x, s[2]) < p.x0 || Math.min(x, s[2]) > p.x1 || Math.max(y, s[3]) < p.y0 || Math.min(y, s[3]) > p.y1) continue;
+    toca = true;
+    const l = p.pts;
+    for (let i = 0, j = l.length - 1; i < l.length; j = i++) {
+      const ex = l[i][0] - l[j][0], ey = l[i][1] - l[j][1], n = dx * ey - dy * ex;
+      if (Math.abs(n) < 1e-9) continue;
+      const a = ((l[j][0] - x) * ey - (l[j][1] - y) * ex) / n, b = ((l[j][0] - x) * dy - (l[j][1] - y) * dx) / n;
+      if (a > 0 && a < 1 && b >= 0 && b <= 1) t.push(a);
+    }
+  }
+  if (!toca) return [s];
+  t.sort((a, b) => a - b);
+  const r = [];
+  for (let i = 0; i + 1 < t.length; i++) {
+    const m = (t[i] + t[i + 1]) / 2;
+    if (t[i + 1] - t[i] < 1e-6 || ps.some((p) => inPoly(p, x + dx * m, y + dy * m))) continue;
+    r.push([x + dx * t[i], y + dy * t[i], x + dx * t[i + 1], y + dy * t[i + 1]]);
+  }
+  return r;
+}
+function muroBarcos(W) {
+  const pl = W.fijos.slice(), bo = [];
+  for (const [i, d] of S.npcs) {
+    if (d.cq !== "barco" && d.cq !== "puente") continue;
+    const p = poseB("npcs/" + i, d), w = num(d.w, 70), h = num(d.h, 70), g = (l) => l.map((q) => deB(p, num(q[0], 0) * w, num(q[1], 0) * h)), f = d.cq === "barco" ? d.pi : d.pol;
+    if (Array.isArray(f) && f.length > 2) {
+      const q = g(f);
+      q.push(q[0]);
+      const o = polyOf(q);
+      o.bar = !!d.bar;
+      W.puentes.push(o);
+      if (d.cq === "puente") pl.push(o);
+    }
+    if (d.cq === "barco") for (const l of Array.isArray(d.bo) ? d.bo : []) {
+      const q = [];
+      for (let j = 0; j + 1 < l.length; j += 2) q.push([l[j], l[j + 1]]);
+      const e = g(q);
+      for (let j = 0; j + 1 < e.length; j++) bo.push([e[j][0], e[j][1], e[j + 1][0], e[j + 1][1]]);
+    }
+  }
+  W.cub = W.puentes.filter((o) => o.bar);
+  for (const s of bo) W.limit.push(...pl.length ? cortaBorda(s, pl) : [s]);
+}
 /* ---------- objetos sueltos ---------- */
 function conMapa(d) {
   const g = G0.get(d.mp), m = S.scenes.get(d.mp);
@@ -11594,7 +12077,7 @@ function dentroDe(d, x, y, ex) {
 function encimaDe(it) {
   for (let i = L.bg.length - 1; i >= 0; i--) {
     const o = L.bg[i];
-    if (o.k !== it.k && o.d.mp && !o.d.peq && dentroDe(o.d, it.d.x, it.d.y)) return o.k;
+    if (o.k !== it.k && o.d.mp && !o.d.peq && (o.d.bar ? enPiso(o.d, it.d.x, it.d.y) : dentroDe(o.d, it.d.x, it.d.y))) return o.k;
   }
   return null;
 }
@@ -11604,9 +12087,10 @@ async function mueblesDelTaller(id, d, W, H) {
   for (const [i, o] of S.npcs) {
     if (o.tk && o.iid && !(o.cof && o.cz && o.cz.ab)) listas.set(o.tk, o.iid);
     if (o.cof && o.cof.k) listas.set(o.cof.k, o.cof.a);
+    if (o.vel && o.vel.k) listas.set(o.vel.k, o.vel.a);
     if (o.mp === id && o.tid) viejos.set(o.tid, i);
   }
-  const falta = [...new Set(l.flatMap((o) => [o.im, o.ab && o.ab.im]))].filter((k) => k && !listas.has(k) && ims[k] instanceof Blob);
+  const falta = [...new Set(l.flatMap((o) => [o.im, o.ab && o.ab.im, o.vel && o.vel.im]))].filter((k) => k && !listas.has(k) && ims[k] instanceof Blob);
   if (assets) for (let i = 0; i < falta.length; i += 6) await Promise.all(falta.slice(i, i + 6).map(async (k) => {
     try {
       listas.set(k, (await assets.upload(ims[k])).id);
@@ -11617,14 +12101,35 @@ async function mueblesDelTaller(id, d, W, H) {
   const ids = new Map();
   for (const o of l) ids.set(o.i, viejos.get(o.i) || uid());
   let z = t;
+  const sigue = /* @__PURE__ */ new Map();
+  for (const o of l) if (o.bar) {
+    const v = S.npcs.get(ids.get(o.i));
+    if (v && v.to === JSON.stringify([o.x, o.y, o.r, o.w, o.h].map((n) => Math.round(num(n, 0) * 100) / 100))) {
+      const p = fromLocal(m, num(o.x, 0) / W * q.w, num(o.y, 0) / H * q.h);
+      sigue.set(o.i, [{ x: p.x, y: p.y, r: g360(num(o.r, 0) + num(m.rot, 0)) }, { x: num(v.x, 0), y: num(v.y, 0), r: num(v.rot, 0) }]);
+    }
+  }
   for (const o of l) {
     if (!listas.has(o.im)) continue;
     const nid = ids.get(o.i), v = S.npcs.get(nid), p = fromLocal(m, num(o.x, 0) / W * q.w, num(o.y, 0) / H * q.h), to = JSON.stringify([o.x, o.y, o.r, o.w, o.h].map((n) => Math.round(num(n, 0) * 100) / 100));
     const base = { nm: str(o.nm, 40) || "Objeto", tk: str(o.im, 80), pol: (o.pol || []).slice(0, 40), cq: o.cq === "limit" || o.cq === "rough" ? o.cq : null, lt: clamp(num(o.lt, 0), 0, 30), z: z++, to, peq: !!o.peq, cof: o.ab && listas.has(o.ab.im) ? { a: listas.get(o.ab.im), k: str(o.ab.im, 80), w: num(o.ab.w, 1), h: num(o.ab.h, 1), c: listas.get(o.im) } : null };
     if (!(v && v.cz && v.cz.ab)) base.iid = listas.get(o.im);
+    const fr = (a, n) => (Array.isArray(a) ? a : []).slice(0, n).map((e) => Math.round(clamp(num(e, 0), -3, 3) * 1e4) / 1e4);
+    if (o.cq === "barco" || o.cq === "puente") base.cq = o.cq;
+    base.bar = !!o.bar;
+    if (Array.isArray(o.pi)) base.pi = o.pi.slice(0, 80).map((e) => fr(e, 2));
+    if (Array.isArray(o.bo)) base.bo = o.bo.slice(0, 20).map((e) => fr(e, 200));
+    base.vel = o.vel && listas.has(o.vel.im) ? { a: listas.get(o.vel.im), k: str(o.vel.im, 80), w: num(o.vel.w, 1), h: num(o.vel.h, 1), x: num(o.vel.x, 0), y: num(o.vel.y, 0), pa: (o.vel.pa || []).slice(0, 8).map((e) => fr(e, 3)) } : null;
     const sitio = { x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10, w: Math.round(num(o.w, 1) * cas * 10) / 10, h: Math.round(num(o.h, 1) * cas * 10) / 10, rot: ((num(o.r, 0) + num(m.rot, 0)) % 360 + 360) % 360, enc: o.e && ids.has(o.e) ? "npcs/" + ids.get(o.e) : null };
+    const sg = sigue.get(o.bq);
+    if (sg) {
+      const e = aB(sg[0], p.x, p.y), n = deB(sg[1], e[0], e[1]);
+      sitio.x = Math.round(n[0] * 10) / 10;
+      sitio.y = Math.round(n[1] * 10) / 10;
+      sitio.rot = g360(sitio.rot + sg[1].r - sg[0].r);
+    }
     if (v) save("npcs", nid, v.to === to ? base : { ...base, ...sitio }, { depth: 9 });
-    else save("npcs", nid, { kind: "obj", shp: "free", lay: "bg", lk: true, mv: false, hid: false, hn: true, lr: true, mp: id, tid: o.i, ts: t, ...base, ...sitio }, { replace: true });
+    else save("npcs", nid, { kind: "obj", shp: "free", lay: "bg", lk: !o.bar, mv: false, hid: false, hn: true, lr: true, mp: id, tid: o.i, ts: t, ...base, ...sitio }, { replace: true });
     viejos.delete(o.i);
   }
   for (const i of viejos.values()) del("npcs", i);
@@ -11945,13 +12450,14 @@ async function ponerDelTaller(d) {
     if (!WK[wl.k] || !Array.isArray(wl.p) || wl.p.length < 2) continue;
     const lp = wl.p.slice(0, 600).map((q) => [Math.round(num(q[0], 0) / W * 1e5) / 1e5, Math.round(num(q[1], 0) / H * 1e5) / 1e5]);
     const ce = wl.k === "door" && cerr.find((q) => [[0, 1], [1, 0]].some(([a, b]) => Math.hypot((q[a][0] - lp[0][0]) * W, (q[a][1] - lp[0][1]) * H) < 0.3 && Math.hypot((q[b][0] - lp[lp.length - 1][0]) * W, (q[b][1] - lp[lp.length - 1][1]) * H) < 0.3));
-    save("walls", uid(), { k: wl.k, open: !!(ce && ce[3]), ...ce && ce[2] ? { cz: ce[2] } : {}, mp: id, lp, pts: murosPts(m, lp), ...wl.h ? { hl: true } : {}, ...wl.b ? { br: true } : {}, ...wl.lm ? { lm: true } : {}, ts: t }, { replace: true });
+    save("walls", uid(), { k: wl.k, open: !!(ce && ce[3]), ...ce && ce[2] ? { cz: ce[2] } : {}, mp: id, lp, pts: murosPts(m, lp), ...wl.h ? { hl: true } : {}, ...wl.b ? { br: true } : {}, ...wl.c ? { cs: true } : {}, ...wl.lm ? { lm: true } : {}, ts: t }, { replace: true });
   }
   const nob = await mueblesDelTaller(id, d, W, H);
   fogReset(id);
   loadFog();
   selectMap(id, !old);
-  if (nob) setTimeout(() => toast(nob + " objetos llegaron sueltos y bloqueados. Clic derecho (o mant\xE9n pulsado) sobre uno para desbloquearlo, o sobre el piso para desbloquearlos todos.", 9e3), old ? 2500 : 6200);
+  if (nob && (d.sueltos || []).some((o) => o.bar)) setTimeout(() => toast("\u26F5 Los barcos se arrastran desde la cubierta y se llevan todo lo que tienen encima. Con uno seleccionado, el punto de arriba lo gira. Para dejarlo fijo: clic derecho, Bloquear.", 11e3), old ? 2500 : 6200);
+  else if (nob) setTimeout(() => toast(nob + " objetos llegaron sueltos y bloqueados. Clic derecho (o mant\xE9n pulsado) sobre uno para desbloquearlo, o sobre el piso para desbloquearlos todos.", 9e3), old ? 2500 : 6200);
   toast(old ? "Mapa actualizado desde el Taller" : "Mapa puesto en la mesa. Est\xE1 oculto: qu\xEDtale \xABOculto para los jugadores\xBB cuando quieras mostrarlo.", 6e3);
   if (ST().limFree && (d.muros || []).some((q) => q.k === "limit" || q.k === "water" || q.k === "rough")) setTimeout(() => toast("El agua, los obst\xE1culos y el terreno dif\xEDcil est\xE1n apagados: act\xEDvalos en la pesta\xF1a Mesa", 7e3), 6200);
 }
@@ -13063,6 +13569,8 @@ async function start(hot2) {
         if (v) sendPresence(null, null);
       });
       r.on("ping", (m) => addPing(m.data));
+      r.on("viaje", llegaViaje);
+      r.on("viajefin", llegaFin);
       r.on("roll", (m) => addRoll(m.data));
       r.on("atk", (m) => addAtk(m.data));
       r.on("pz", (m) => {
