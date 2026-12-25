@@ -20,11 +20,18 @@ Las piezas nuevas van sueltas en `taller/extra/` y se anotan en `taller/extra/li
 4. Abrir el Taller en local (`python3 -m http.server` en la raíz), ponerla en un mapa y ponerlo en la mesa.
 5. Subir a `main`.
 
+## Muchas piezas de una vez
+
+`3d/mina.py` es el mejor modelo: cada pieza es una función corta, medida en casillas, y `python3 mina.py C 40 270` dibuja la hoja C entera (40 muestras, 270 píxeles por casilla). Luego `mina_lista.py` las agrega todas con sus reglas. Los rieles nuevos siguen la medida de `cueva_rieles`: ancho de vía 0.864 y radio 2.4.
+
 ## Opciones
 
 - `--lado`: lado mayor en casillas. Un árbol mide de 3 a 4.4, una mesa 1.5, una silla 0.8.
 - `--cat`: objeto, cosa, bosque, pueblo, edificio, castillo, mazmorra, cueva, cultivo, galaxia. Para una nueva, `--catnombre "Nieve"`.
-- `--paso`: libre, dificil (terreno difícil), tope (no se pasa), muro (tampoco se ve a través), agua, puente, puerta, tronco (solo estorba el tronco).
+- `--paso`: libre, dificil (terreno difícil), tope (no se pasa), muro (tampoco se ve a través), agua, puente, puerta, tronco (solo estorba el tronco), abismo (nadie pasa a pie; un `puente` puesto encima abre el paso).
+- `--ppu 170`: en vez de `--lado`, los píxeles por casilla con que se dibujó; así todo queda a escala.
+- `--sin-margen`: para tramos que van uno tras otro (rieles, pasarelas).
+- `--arco`: puente o baranda curva; anota su forma real.
 - `--altura`: 0 piso, 1 mueble, 2 encima de muebles, 3 pared, 4 copa de árbol o techo.
 - `--mueve`: llega suelta a la mesa y el DM la puede desbloquear.
 - `--luz 2.4 --color 96,176,255`: da luz.

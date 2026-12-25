@@ -9,11 +9,11 @@ T.blob=id=>'/_blob/'+id; // en la mesa lo cambia local.js
 const hay=n=>!!(T.P[n]||T.mias[n]);
 T.hay=hay;
 /* Piezas agregadas despues: carpeta extra/ y su lista.json (ver herramientas/LEEME.md). Cada una trae sus reglas. */
-const urlX=n=>'extra/'+T.X[n].archivo,urlS=n=>T.X[n]?urlX(n):'p/s_'+n+'.webp',PASOS=['libre','dificil','tope','muro','agua','puente','puerta','tronco'];
+const urlX=n=>'extra/'+T.X[n].archivo,urlS=n=>T.X[n]?urlX(n):'p/s_'+n+'.webp',PASOS=['libre','dificil','tope','muro','agua','puente','puerta','tronco','abismo'];
 T.urlX=urlX;
 T.ponExtras=l=>{let k=0;for(const e of(l&&Array.isArray(l.piezas)?l.piezas:[]))try{
   if(!/^[a-z0-9_]{2,60}$/.test(e.id)||T.P[e.id]||T.S[e.id]||!/^[\w-]+\.webp$/.test(e.archivo)||!(e.w>0&&e.h>0&&e.w<=40&&e.h<=40))continue;
-  T.X[e.id]={nombre:String(e.nombre||e.id).slice(0,60),cat:String(e.cat||'objeto'),archivo:e.archivo,suelo:!!e.suelo,paso:PASOS.includes(e.paso)?e.paso:'libre',z:Number.isFinite(e.altura)?Math.min(5,Math.max(0,e.altura)):1,mueve:!!e.mueve,luz:e.luz&&e.luz.r>0?[/$^/,+e.luz.r,/^\d+,\d+,\d+$/.test(e.luz.color)?e.luz.color:'255,190,110']:null,n:k};
+  T.X[e.id]={nombre:String(e.nombre||e.id).slice(0,60),cat:String(e.cat||'objeto'),archivo:e.archivo,suelo:!!e.suelo,paso:PASOS.includes(e.paso)?e.paso:'libre',z:Number.isFinite(e.altura)?Math.min(5,Math.max(0,e.altura)):1,mueve:!!e.mueve,luz:e.luz&&e.luz.r>0?[/$^/,+e.luz.r,/^\d+,\d+,\d+$/.test(e.luz.color)?e.luz.color:'255,190,110']:null,n:k,pol:Array.isArray(e.pol)&&e.pol.length>3?e.pol.map(q=>[+q[0]||0,+q[1]||0]):null};
   if(e.suelo)T.S[e.id]=[Math.round(e.w),-1];else T.P[e.id]=['x:'+e.id,0,0,e.px[0],e.px[1],e.w,e.h,-1];k++}catch(x){console.warn('extra',e&&e.id,x)}return k};
 
 /* ---------- imágenes ---------- */
@@ -397,17 +397,20 @@ T.paraMesa=(op={})=>{const SL=op.sueltos||new Set(),E=T.E,mu=[],tra=[],R=v=>Math
     if(!b.length)tra.push({k:'wall',p:[[cx-.16,cy-.16],[cx+.16,cy+.16]]},{k:'wall',p:[[cx+.16,cy-.16],[cx-.16,cy+.16]]});for(const d of b)tra.push({k:'wall',p:[[cx,cy],l(d)]})}
   /* 2. piezas: qué es cada una y qué parte del mapa tapa */
   const lc=document.createElement('canvas'),lg=lc.getContext('2d',{willReadFrequently:true}),ob=[],pu=[];
-  for(const id in E.obj){const o=E.obj[id],su=!o.t&&T.muroSuelto(o.n),t=o.t&&FORZ[o.t]||(su?'suelto':T.tipo(o.n));if(t==='libre')continue;const[w0,h0]=T.medida(o.n),w=w0*o.s,h=h0*o.s,a=(o.r||0)*Math.PI/180,co=Math.cos(a),si=Math.sin(a),gl=(x,y)=>{x*=o.s;y*=o.s;if(o.f)x=-x;return[o.x+x*co-y*si,o.y+x*si+y*co]};
+  for(const id in E.obj){const o=E.obj[id],su=!o.t&&T.muroSuelto(o.n),t0=o.t&&FORZ[o.t]||(su?'suelto':T.tipo(o.n)),ab=t0==='abismo',t=ab?'tope':t0;if(t==='libre')continue;const[w0,h0]=T.medida(o.n),w=w0*o.s,h=h0*o.s,a=(o.r||0)*Math.PI/180,co=Math.cos(a),si=Math.sin(a),gl=(x,y)=>{x*=o.s;y*=o.s;if(o.f)x=-x;return[o.x+x*co-y*si,o.y+x*si+y*co]};
     if(t==='suelto'){for(const[k,p]of su)tra.push({k,p:p.map(q=>gl(...q))});continue}
     if(t==='plano'){for(const[k,p]of T.PLANOS[o.n])tra.push({k,p:p.map(q=>gl(...q))});continue}
     if(t==='puerta'){tra.push({k:'door',p:w>=h?[gl(-w0/2,0),gl(w0/2,0)]:[gl(0,-h0/2),gl(0,h0/2)]});continue}
+    if(t==='puente'&&T.X[o.n]?.pol){const q=T.X[o.n].pol.map(q=>gl(q[0]*w0,q[1]*h0));pu.push([...q,q[0]]);continue}
     if(t==='puente'){pu.push([[-.5,-.42],[.5,-.42],[.5,.42],[-.5,.42],[-.5,-.42]].map(q=>gl(w0>=h0?q[0]*w0:q[1]*w0,w0>=h0?q[1]*h0:q[0]*h0)));continue}
     if(t==='dificil'&&!o.t&&Math.max(w,h)<.5)continue;
     const Rr=Math.hypot(w,h)/2+.3,i0=Math.max(0,Math.floor((o.x-Rr)*RES)),j0=Math.max(0,Math.floor((o.y-Rr)*RES)),i1=Math.min(W,Math.ceil((o.x+Rr)*RES)+2),j1=Math.min(H,Math.ceil((o.y+Rr)*RES)+2),bw=i1-i0,bh=j1-j0;if(bw<1||bh<1)continue;if(lc.width<bw)lc.width=bw;if(lc.height<bh)lc.height=bh;lg.setTransform(1,0,0,1,0,0);lg.clearRect(0,0,bw,bh);lg.setTransform(RES,0,0,RES,1-i0,1-j0);lg.translate(o.x,o.y);lg.rotate(a);if(o.f)lg.scale(-1,1);lg.fillStyle='#fff';lg.imageSmoothingQuality='high';const p=T.pieza(o.n);
-    if(t==='tronco'){lg.beginPath();lg.arc(0,0,Math.max(.3,Math.max(w,h)*.1),0,7);lg.fill()}else if(!p||!p.r.ok||Math.min(w,h)<.5)lg.fillRect(-Math.max(w*.94,.34)/2,-Math.max(h*.94,.34)/2,Math.max(w*.94,.34),Math.max(h*.94,.34));else lg.drawImage(p.r.bm,p.x,p.y,p.a,p.b,-w/2,-h/2,w,h);
+    if(t==='tronco'){lg.beginPath();lg.arc(0,0,Math.max(.3,Math.max(w,h)*.1),0,7);lg.fill()}else if(T.X[o.n]?.pol){lg.beginPath();T.X[o.n].pol.forEach((q,i)=>lg[i?'lineTo':'moveTo'](q[0]*w,q[1]*h));lg.closePath();lg.lineWidth=.22;lg.strokeStyle='#fff';lg.fill();lg.stroke()}else if(!p||!p.r.ok||Math.min(w,h)<.5)lg.fillRect(-Math.max(w*.94,.34)/2,-Math.max(h*.94,.34)/2,Math.max(w*.94,.34),Math.max(h*.94,.34));else lg.drawImage(p.r.bm,p.x,p.y,p.a,p.b,-w/2,-h/2,w,h);
     const d=lg.getImageData(0,0,bw,bh).data,ix=[],al=[];for(let j=0;j<bh;j++)for(let i=0;i<bw;i++){const q=(j*bw+i)*4,I=i+i0,J=j+j0;if(d[q+3]<20||I<1||J<1||I>=W-1||J>=H-1||t==='agua'&&d[q+2]<d[q]*1.08)continue;ix.push(J*W+I);al.push(d[q+3]/255)}
-    if(ix.length)ob.push({id,t:t==='tronco'?'tope':t,auto:!o.t,tr:t==='tronco',ix,al,sl:SL.has(id)})}
+    if(ix.length)ob.push({id,t:t==='tronco'?'tope':t,auto:!o.t&&!ab,ab,tr:t==='tronco',ix,al,sl:SL.has(id)})}
   const junta=(t,v)=>{for(const q of ob)if(q.t===t&&!q.sl){v=v||new Float32Array(W*H);q.ix.forEach((k,i)=>{if(q.al[i]>v[k])v[k]=q.al[i]})}return v};
+  // un puente abre el paso sobre un abismo
+  let abre=null;if(pu.length&&ob.some(q=>q.ab)){const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d',{willReadFrequently:true});g.setTransform(RES,0,0,RES,1,1);g.fillStyle='#fff';for(const q of pu){g.beginPath();q.forEach((z,i)=>g[i?'lineTo':'moveTo'](z[0],z[1]));g.fill()}const d=g.getImageData(0,0,W,H).data;abre=new Uint8Array(W*H);for(let k=0;k<W*H;k++)abre[k]=d[k*4+3]>90?1:0;for(const q of ob)if(q.ab)q.al=q.al.map((a,i)=>abre[q.ix[i]]?0:a)}
   /* 3. la roca natural, suavizada */
   let ro=null;if(P2&&Pincel.campos().hayRoca){ro=new Float32Array(W*H);for(let j=0;j<H;j++)for(let i=0;i<W;i++)ro[j*W+i]=Math.max(-1,Math.min(1,Pincel.piedra(lim((i-.5)/RES,E.w),lim((j-.5)/RES,E.h))));
     for(let v=0;v<2;v++){const q=ro.slice();for(let j=0;j<H;j++)for(let i=0;i<W;i++){let s=0,n=0;for(let b=-1;b<=1;b++)for(let a=-1;a<=1;a++){const I=i+a,J=j+b;if(I<0||J<0||I>=W||J>=H)continue;const k=(a?1:2)*(b?1:2);s+=q[J*W+I]*k;n+=k}ro[j*W+i]=s/n}}
