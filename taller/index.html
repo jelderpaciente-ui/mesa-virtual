@@ -57,6 +57,7 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
  <button data-h="sel" class="on" title="V"><svg viewBox="0 0 24 24"><path d="m5 3 14 8-6.500 1.500L9 19z"/></svg>Mover</button>
  <button data-h="pie" title="P"><svg viewBox="0 0 24 24"><path d="M12 3 4 7v10l8 4 8-4V7zM4 7l8 4 8-4M12 11v10"/></svg>Piezas</button>
  <button data-h="mur" title="W"><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zM3 9.700h18M3 14.300h18M9 5v4.700M15 9.700v4.600M9 14.300V19"/></svg>Paredes</button>
+ <button data-h="tra" title="T"><svg viewBox="0 0 24 24"><path d="M7 21C7 14 4 12 8 8s9-1 9-5M12 21c0-6-2-7 1-10s8-2 8-8M6 18h6M6.500 14h5.500M8.500 9.500l4 2.500M12.500 6.500l3 3.500"/></svg>Caminos</button>
  <button data-h="sue" title="S"><svg viewBox="0 0 24 24"><path d="M14 4l6 6-8 8H6v-6zM4 21h16"/></svg>Suelo</button>
  <button data-h="liq" title="A"><svg viewBox="0 0 24 24"><path d="M3 8c3-3 6 3 9 0s6 3 9 0M3 13c3-3 6 3 9 0s6 3 9 0M3 18c3-3 6 3 9 0s6 3 9 0"/></svg>Lagos</button>
  <button data-h="bor" title="E"><svg viewBox="0 0 24 24"><path d="m8 20-5-5L13 5l7 7-8 8zM8 10l7 7M12 20h9"/></svg>Borrar</button>
@@ -84,22 +85,26 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 .rej button{padding:3px 2px 5px;min-height:0;display:grid;justify-items:center;gap:2px;font-size:13px;line-height:1.05;overflow:hidden;content-visibility:auto;contain-intrinsic-size:70px 100px;background:#43564c;border-color:transparent;align-content:start;overflow-wrap:anywhere}
 .rej button:hover{background:#597163}.rej button.on{background:var(--fuego)}
 .rej i{width:64px;height:64px;background-image:url(p/mini.webp);flex:none}.rej i.pro{background-size:contain;background-repeat:no-repeat;background-position:center}
+#til h3{font-size:16px;margin:12px 0 6px}#til .rej i{width:76px;height:76px}#til .rej{grid-template-columns:repeat(auto-fill,minmax(88px,1fr))}#til .rej button{contain-intrinsic-size:88px 110px}
 #s-pie{overflow:hidden!important}#s-pie .rej{flex:1 1 0!important;overflow:auto;padding-right:2px}
 </style>
 <aside id="pan">
 <section id="s-sel"><h2>Mover y girar</h2><p>Toca una pieza para elegirla. Arrastra sobre un espacio vacío para elegir varias.</p>
  <p><b>R</b> gira, <b>+</b> y <b>−</b> cambian el tamaño, <b>F</b> voltea, <b>Ctrl+D</b> copia, <b>Supr</b> quita. Las flechas mueven poquito.</p>
  <p>La rueda del ratón acerca y aleja. Para pasear por el mapa, arrastra con el botón derecho o con la barra espaciadora. En el teléfono, usa dos dedos.</p>
- <div id="uno" hidden><h2 id="unon"></h2><label class="lab">Giro<input type="range" id="ur" min="0" max="359"></label><label class="lab">Tamaño<input type="range" id="us" min="20" max="400"></label><label class="lab">Al jugar en la mesa<select id="ut"><option value="">Automático</option><option value="l">Se pasa libre</option><option value="d">Terreno difícil</option><option value="t">No se puede pasar</option><option value="m">Pared, tapa la vista</option></select></label></div></section>
+ <div id="uno" hidden><h2 id="unon"></h2><label class="lab">Giro<input type="range" id="ur" min="0" max="359"></label><label class="lab" id="ual" hidden>Ancho<input type="range" id="ua" min="25" max="400"></label><label class="lab">Tamaño<input type="range" id="us" min="20" max="400"></label><label class="lab">Al jugar en la mesa<select id="ut"><option value="">Automático</option><option value="l">Se pasa libre</option><option value="d">Terreno difícil</option><option value="t">No se puede pasar</option><option value="m">Pared, tapa la vista</option></select></label></div></section>
 <section id="s-pie" hidden><div class="fila" style="flex-wrap:nowrap;margin-bottom:8px"><select id="cat" aria-label="Grupo de piezas"></select><input id="bus" type="search" placeholder="Buscar" aria-label="Buscar pieza"></div>
  <div style="display:grid;grid-template-columns:1fr 1fr;gap:0 12px"><label class="lab" style="margin:0">Tamaño<input type="range" id="ps" min="20" max="400" value="100"></label><label class="lab" style="margin:0">Giro<input type="range" id="pr" min="0" max="359" value="0"></label></div>
  <label class="chk"><input type="checkbox" id="pa">Girar al azar cada una</label>
  <div id="subir" hidden><div class="fila"><button id="sp">Subir pieza</button><button id="ss">Subir suelo</button></div><input type="file" id="arch" accept="image/png,image/webp,image/jpeg" hidden></div>
  <div class="rej" id="lis"></div></section>
-<section id="s-mur" hidden><h2>Paredes</h2><div class="fila" id="mm"><button data-v="sala" class="on">Cuarto</button><button data-v="lin">Línea</button></div>
+<section id="s-mur" hidden><h2>Paredes</h2><div class="fila" id="mm"><button data-v="sala" class="on">Cuarto</button><button data-v="lin">Línea</button><button data-v="mano">A mano</button></div>
  <div class="fila" id="mh"><button data-v="p">Puerta</button><button data-v="a">Paso</button><button data-v="v">Ventana</button><button data-v="r">Rota</button><button data-v="x">Tapar hueco</button></div>
  <label class="lab">Esquinas<select id="me"><option value="">Rectas</option><option value="c">Redondas</option><option value="d">Cortadas en diagonal</option></select></label>
  <label class="lab">Suelo del cuarto<select id="msu"></select></label><h2>Material</h2><div class="rej" id="mat"></div></section>
+<section id="s-tra" hidden><h2>Caminos</h2><p>Elige qué trazar y dibuja la línea en el mapa. Sirve para vías, alfombras largas, escaleras, puentes y más.</p>
+ <div class="fila" id="tm"><button data-v="mano" class="on">A mano</button><button data-v="recta">Tramos rectos</button></div>
+ <label class="lab" id="tal">Ancho<input type="range" id="ta" min="40" max="300" value="100"></label><p id="tq">Al jugar: se pasa libre.</p><div id="til"></div></section>
 <section id="s-sue" hidden><h2>Suelo</h2><div class="fila" id="sm"><button data-v="pin" class="on">Pincel</button><button data-v="rec">Rectángulo</button><button data-v="tod">Todo el mapa</button></div>
  <label class="lab">Grosor del pincel<input type="range" id="sg" min="1" max="12" value="4"></label><p><b>Para una cueva:</b> pinta Roca maciza y luego talla adentro con Cueva. Las paredes de roca salen solas.</p><div class="rej" id="sul"></div></section>
 <section id="s-liq" hidden><h2>Agua y lava</h2><div class="fila" id="ll"><button data-v="agua" class="on">Agua</button><button data-v="lava">Lava</button><button data-v="acido">Ácido</button></div>
@@ -125,7 +130,7 @@ dialog::backdrop{background:#04100fc0}
 .tres{display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px}
 #clog div{border-top:1px solid var(--linea);padding:10px 0}
 @media(max-width:820px){#pon{position:sticky;right:0;z-index:2;box-shadow:-10px 0 14px #0009}body{grid-template:52px minmax(0,1fr) 38vh 64px/minmax(0,1fr);grid-template-areas:"t" "m" "p" "h"}
-#her{flex-direction:row;border:0;padding:4px;overflow-x:auto;gap:2px}#her button{flex:1 1 0;min-width:48px;min-height:54px;font-size:13px}#her #hc{margin:0}
+#her{flex-direction:row;border:0;padding:4px;overflow-x:auto;gap:2px}#her button{flex:1 1 0;min-width:50px;min-height:54px;font-size:12px}#her #hc{margin:0}
 #pan{border:0;border-top:1px solid var(--linea)}#top{gap:4px;padding:0 6px;overflow-x:auto}#top>*{flex:none}#top .g,#ayu,#est{display:none}#nom{max-width:130px}#bar{flex-wrap:wrap;width:min(330px,96%)}}
 </style>
 <dialog id="dm"><h2>Tus mapas</h2><div id="lm2"></div><h2 style="margin-top:18px">Mapa nuevo</h2>
@@ -135,8 +140,9 @@ dialog::backdrop{background:#04100fc0}
 <dialog id="de"><h2>Descargar el mapa</h2><label class="lab">Calidad<select id="eq"></select></label><label class="lab">Formato<select id="ef"><option value="jpg">JPG, pesa menos</option><option value="png">PNG, calidad completa</option></select></label>
  <label class="chk"><input type="checkbox" id="er">Con cuadrícula</label><div class="fila" style="margin-top:12px"><button id="eo" class="on">Descargar</button><button data-cierra>Cerrar</button></div><p id="em"></p></dialog>
 <dialog id="dq"><h2 id="dqt"></h2><p id="dqp"></p><input id="dqi" hidden aria-label="Nombre"><div class="fila" style="margin-top:12px"><button id="dqs" class="on">Sí</button><button data-cierra>Cancelar</button></div></dialog>
-<script src="pincel.js"></script>
-<script src="motor.js"></script>
-<script src="local.js"></script>
-<script src="taller.js"></script>
+<script src="pincel.js?v=3"></script>
+<script src="motor.js?v=3"></script>
+<script src="tiras.js?v=3"></script>
+<script src="local.js?v=3"></script>
+<script src="taller.js?v=3"></script>
 </body></html>

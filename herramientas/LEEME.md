@@ -39,3 +39,9 @@ Las piezas nuevas van sueltas en `taller/extra/` y se anotan en `taller/extra/li
 - `--quitar id`: la borra. Los mapas que ya la usan dejan de mostrarla.
 
 No cambiar el `id` de una pieza ya subida: los mapas guardados la buscan por ese nombre. Para mejorarla, repetir el comando con el mismo `id`.
+
+## Trazos: lo que sigue la línea que dibujas
+
+La herramienta **Caminos** del Taller (vías, alfombras largas, escaleras, puentes, caminos, barandas, abismos) y **Paredes > A mano** usan `taller/tiras.js` y la carpeta `taller/tiras/`. Cada tipo es un tramo que se repite de izquierda a derecha y se dobla, más piezas sueltas (durmientes, tablas, postes) que se reparten sobre la línea.
+
+Para agregar uno: dibuja su tramo en `3d/tiras.py` (`python3 tiras.py L 40 170 nombre`) o en `3d/alfombras.py`, agrega su línea en `tiras_lista.py` y corre `python3 tiras_lista.py`. Las paredes a mano salen solas de cada material.

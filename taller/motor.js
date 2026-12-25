@@ -6,7 +6,7 @@ const T={P:{},S:{},X:{},E:null,mias:{},img:{},alCargar:()=>{},alCambiar:()=>{}};
 const capaVacia=()=>({suelo:{},muros:{},liq:{},obj:{}});
 T.nuevo=(m)=>({nombre:'Mapa nuevo',w:30,h:22,base:'cueva',noche:0,...m,...capaVacia()});
 T.blob=id=>'/_blob/'+id; // en la mesa lo cambia local.js
-const hay=n=>!!(T.P[n]||T.mias[n]);
+const hay=n=>!!(T.P[n]||T.mias[n]);T.med=o=>T.medida(o.n);T.esTira=()=>false; // tiras.js los cambia
 T.hay=hay;
 /* Piezas agregadas despues: carpeta extra/ y su lista.json (ver herramientas/LEEME.md). Cada una trae sus reglas. */
 const urlX=n=>'extra/'+T.X[n].archivo,urlS=n=>T.X[n]?urlX(n):'p/s_'+n+'.webp',PASOS=['libre','dificil','tope','muro','agua','puente','puerta','tronco','abismo'];
@@ -33,6 +33,7 @@ function sombra(r){
   g.globalCompositeOperation='source-in'; g.fillStyle='#05080a'; g.fillRect(0,0,c.width,c.height);
   return r.so=c;
 }
+T.pideImg=pide;
 T.pieza=n=>{
   const p=T.P[n]; if(p) return {r:pide(p[0],T.X[n]?urlX(n):'p/'+p[0]+'.webp'),x:p[1],y:p[2],a:p[3],b:p[4],w:p[5],h:p[6]};
   const m=T.mias[n]; if(m){const r=pide(n,T.blob(m.blob));return {r,x:0,y:0,a:r.w||1,b:r.h||1,w:m.w,h:m.h}}
@@ -169,7 +170,7 @@ T.losas=(i,j)=>{ // piezas de líquido en la losa i,j
 
 /* ---------- orden y luces de los objetos ---------- */
 T.altura=n=>{
-  if(T.X[n]) return T.X[n].z; if(T.mias[n]) return T.mias[n].z??1;
+  if(T.TI&&T.TI[n]) return T.TI[n].z||({ter:0,cam:.1,pue:.2,esc:.3,alf:.4,via:.5}[T.TI[n].g]||0); if(T.X[n]) return T.X[n].z; if(T.mias[n]) return T.mias[n].z??1;
   if(/arbol_|pino_|roble_|pueblo_casa|pueblo_iglesia|pueblo_taberna|pueblo_cobertizo|pueblo_molino|con_techo|_techo$|estacion_espacial|galaxia_planeta/.test(n)) return 4;
   if(/^muro_|^mazmorra_muro|pared_|muralla|objeto_puerta|mazmorra_puerta|mazmorra_reja/.test(n)) return 3;
   if(/alfombra|camino_|rieles|rio_|^liquido|^lago_|circulo_magico|cueva_charco|cueva_lava|trampa|vacio_|cascada|ascensor|teletransp|plataforma|escotilla|tierra_arada|agujero|luz_techo|piedras_para|puente|telarana|suelo/.test(n)) return 0;
@@ -178,7 +179,7 @@ T.altura=n=>{
 const LUCES=[[/antorcha|fogata|brasero|farol|chimenea|fragua|cocina_piedra/,3.6,'255,168,84'],[/(^|_)velas?(_|$)|candelabro|lampara/,2.2,'255,190,110'],[/lava/,3.2,'255,96,34'],
  [/cristales_azules|energia_azul|holomesa|teletransp|celda_energia|reactor$|cristal_energia_azul|hongos_luminosos/,2.8,'96,176,255'],[/morado.*cristal|cristales_morados|circulo_magico|caldero_morado|bola_de_cristal|planta_alien_morada/,2.4,'186,110,255'],
  [/acido|energia_verde|caldero_verde|bidon_toxico|huevos_alien/,2.3,'130,255,96'],[/energia_roja|energia_rojo|reactor_inestable|planta_alien_roja/,2.6,'255,80,70'],[/luz_techo|lampara_/,3.6,'225,240,255']];
-const luzMem={}; T.luz=n=>T.X[n]?T.X[n].luz:luzMem[n]!==undefined?luzMem[n]:(luzMem[n]=(LUCES.find(l=>l[0].test(n))||null));
+const luzMem={}; T.luz=n=>T.TI&&T.TI[n]?null:T.X[n]?T.X[n].luz:luzMem[n]!==undefined?luzMem[n]:(luzMem[n]=(LUCES.find(l=>l[0].test(n))||null));
 
 /* ---------- dibujo ---------- */
 const auxN=document.createElement('canvas'),auxB=document.createElement('canvas');
@@ -214,12 +215,13 @@ T.dibuja=(g,W,H,v,op={})=>{
   else if(Object.keys(E.liq).length) for(let j=Math.floor(y0/2)-1;j*2<y1;j++)for(let i=Math.floor(x0/2)-1;i*2<x1;i++) for(const n of T.losas(i,j)){
     const [w,h]=T.medida(n); losa(n,i*2+1-w/2,j*2+1-h/2,w,h); const l=T.luz(n); if(l) luces.push([i*2+1,j*2+1,l[1],l[2],.75])}
   // objetos
-  const vis=[]; let k=0; for(const id in E.obj){const o=E.obj[id];k++;if(op.sin&&op.sin.has(id))continue;const [w,h]=T.medida(o.n),R=Math.hypot(w,h)*o.s/2+.5;
-    if(o.x+R<x0||o.x-R>x1||o.y+R<y0||o.y-R>y1){const l=T.luz(o.n);if(l&&E.noche&&o.x+6>x0&&o.x-6<x1&&o.y+6>y0&&o.y-6<y1)luces.push([o.x,o.y,l[1]*o.s,l[2],1]);continue} vis.push([o.z??T.altura(o.n),k,id,o,w,h])}
+  const vis=[],k1={}; let k=0; for(const id in E.obj){const o=E.obj[id];k++;if(op.sin&&op.sin.has(id))continue;const [w,h]=T.med(o),R=Math.hypot(w,h)*o.s/2+.5;
+    if(o.x+R<x0||o.x-R>x1||o.y+R<y0||o.y-R>y1){const l=T.luz(o.n);if(l&&E.noche&&o.x+6>x0&&o.x-6<x1&&o.y+6>y0&&o.y-6<y1)luces.push([o.x,o.y,l[1]*o.s,l[2],1]);continue} vis.push([o.z??T.altura(o.n),T.esTira(o)?(k1[o.n+'|'+(o.z??'')+'|'+(o.o||0)]??=k):k,id,o,w,h])}
   vis.sort((a,b)=>a[0]-b[0]||(a[3].o||0)-(b[3].o||0)||a[1]-b[1]);
   const uno=q=>{const o=q[3],p=T.pieza(o.n); if(!p)return; const l=T.luz(o.n); if(l)luces.push([o.x,o.y,l[1]*Math.sqrt(o.s),l[2],1]);
     if(!p.r.ok){pend++;return} T.sello(g,p,(o.x-v.x)*z,(o.y-v.y)*z,o.r,o.s,o.f,z,q[0]>0&&!l&&!T.mias[o.n]?.sinSombra?(q[0]>3?.42:q[0]===2?.035:Math.min(.17,.07+.05*Math.min(q[4],q[5])*o.s)):0)};
-  let i=0; for(;i<vis.length&&vis[i][0]<3;i++) uno(vis[i]);
+  const varios=i=>{const o=vis[i][3];if(!T.esTira(o)){uno(vis[i]);return i}const l=[o];while(i+1<vis.length&&vis[i+1][0]===vis[i][0]&&vis[i+1][3].n===o.n&&T.esTira(vis[i+1][3]))l.push(vis[++i][3]);pend+=T.pintaTiras(g,l,v,z,[W,H]);return i};
+  let i=0; for(;i<vis.length&&vis[i][0]<3;i++) i=varios(i);
   // paredes
   const mu=[]; for(let y=Math.floor(y0)-1;y<y1+1;y++)for(let x=Math.floor(x0)-1;x<x1+1;x++){const m=E.muros[x+','+y]; if(m&&!(gl&&m[0]==='roca')){const t=T.muroPieza(m,x,y);if(hay(t[0]))mu.push([t,x,y,m])}}
   if(!gl) for(const [t,x,y] of mu) t.length>1?losa(t[0],x,y,1,1,t[1],t[2],1,1,1):losa(t[0],x,y,1,1,0,0,0,0,1);
@@ -233,7 +235,7 @@ T.dibuja=(g,W,H,v,op={})=>{
       const cx=x+sx,cy=y+sy,n=12,a0=Math.atan2(sy?-1:1,0),a1=Math.atan2(0,sx?-1:1);let d=a1-a0;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;
       for(let i=0;i<n;i++){const a=a0+d*(i+.5)/n;tira(cx+Math.cos(a)*.5,cy+Math.sin(a)*.5,a+Math.PI/2,.785/n*1.35,i*.785/n*q)}return}
     losa(t[0],x,y,1,1,o,o,q,q)}
-  for(;i<vis.length;i++) uno(vis[i]);
+  for(;i<vis.length;i++) i=varios(i);
   luzMapa(g,W,H,v,luces,E.noche/100);
   if(op.rejilla){g.strokeStyle='rgba(0,0,0,.26)';g.lineWidth=Math.max(1,z/70);g.beginPath();
     for(let x=Math.ceil(x0);x<=x1;x++){const p=X(x)+.5;g.moveTo(p,Y(y0));g.lineTo(p,Y(y1))} for(let y=Math.ceil(y0);y<=y1;y++){const p=Y(y)+.5;g.moveTo(X(x0),p);g.lineTo(X(x1),p)} g.stroke()}
@@ -247,7 +249,7 @@ T.esperaTodo=async()=>{ // carga todo lo que usa el mapa
   const E=T.E,c=new Set(); const n=[...Object.values(E.obj).map(o=>o.n)];
   for(const k in E.muros){const [x,y]=k.split(',').map(Number);n.push(T.muroPieza(E.muros[k],x,y)[0])}
   for(const k in E.liq){const [i,j]=k.slice(1).split(',').map(Number);for(const a of[0,-1])for(const b of[0,-1])n.push(...T.losas(i+a,j+b))}
-  for(const q of n){const p=T.pieza(q);if(p)c.add(p.r.p)}
+  for(const q of new Set(n)){if(T.TI&&T.TI[q]){for(const p of T.tiraCarga(q))c.add(p);continue}const p=T.pieza(q);if(p)c.add(p.r.p)}
   for(const s of new Set([E.base,...Object.values(E.suelo)])) if(s&&s!=='nada'){const r=T.imgSuelo(s);if(r)c.add(r.p)}
   c.add(T.imgSuelo('roca_de_cueva').p);if(E.base==='macizo')c.add(T.imgSuelo('cueva_oscura').p);
   for(const m of new Set(Object.values(E.muros).map(q=>q[0]))){const p=T.pieza('muro_'+m+'_horizontal_largo_4')||T.pieza('muro_'+m+'_recto_horizontal');if(p)c.add(p.r.p)}
@@ -312,8 +314,9 @@ T.aplica=(ac)=>{ const mal=[]; let ok=0; const E=T.E,num=(...v)=>v.map(Number).e
       case'lago':T.lago(+a.x,+a.y,+a.w,+a.h,liq(a.l));break;
       case'rio':T.rio(a.puntos,liq(a.l));break;
       case'poner':{const n=T.busca(a.n);if(!n){e='no existe la pieza '+a.n;break}if(!num(a.x,a.y)){e='posición';break}T.pone(n,+a.x,+a.y,a);break}
+      case'trazo':{const n=T.buscaTira(a.n);if(!n){e='no existe el trazo '+a.n;break}const P=(a.puntos||[]).filter(p=>Array.isArray(p)&&num(p[0],p[1]));if(P.length<2){e='faltan puntos';break}T.ponTrazo(n,P,{recta:!a.libre,cerrar:!!a.cerrar,an:Math.min(4,Math.max(.25,+a.ancho||1)),suelto:1});break}
       case'esparcir':{const ns=(Array.isArray(a.n)?a.n:[a.n]).map(T.busca).filter(Boolean);if(!ns.length){e='piezas desconocidas';break}T.esparce(ns,+a.x,+a.y,+a.w,+a.h,Math.min(300,+a.cantidad||8),+a.s||1);break}
-      case'cambiar':{const o=E.obj[a.id];if(!o){e='no existe el objeto '+a.id;break}const q={...o};for(const k of['x','y','r','s','z','f'])if(a[k]!=null&&isFinite(a[k]))q[k]=red(+a[k]);if(a.n){const n=T.busca(a.n);if(n)q.n=n}pon('obj',a.id,q);break}
+      case'cambiar':{const o=E.obj[a.id];if(!o){e='no existe el objeto '+a.id;break}const q={...o};for(const k of['x','y','r','s','z','f'])if(a[k]!=null&&isFinite(a[k]))q[k]=red(+a[k]);if(a.n&&!o.p){const n=T.busca(a.n);if(n)q.n=n}pon('obj',a.id,q);break}
       case'quitar':pon('obj',a.id,null);break;
       case'borrar':T.borra(+a.x,+a.y,+a.w,+a.h,a.capas);break;
       case'noche':E.noche=Math.min(100,Math.max(0,+a.v||0));T.sucio.add('meta');break;
@@ -322,11 +325,11 @@ T.aplica=(ac)=>{ const mal=[]; let ok=0; const E=T.E,num=(...v)=>v.map(Number).e
     if(e)mal.push(e);else ok++;
   }catch(x){mal.push(String(x&&x.message||x))} } return{ok,mal}};
 T.ocupada=(x,y)=>{const E=T.E;if(GL())return Pincel.mojado(x,y)>60||Pincel.solido(x,y)>40;if(E.muros[Math.floor(x)+','+Math.floor(y)])return true;return T.losas(Math.floor(x/2),Math.floor(y/2)).length>0};
-T.esparce=(ns,x,y,w,h,c,s)=>{const E=T.E,oc=Object.values(E.obj).filter(o=>(o.z??T.altura(o.n))>0).map(o=>{const m=T.medida(o.n);return[o.x,o.y,Math.max(...m)*o.s*.47]});
+T.esparce=(ns,x,y,w,h,c,s)=>{const E=T.E,oc=Object.values(E.obj).filter(o=>T.esTira(o)).flatMap(o=>{const W=T.linea2(o).W*o.s/2;return T.trazoMapa(o).filter((_,i)=>i%8===0).map(p=>[p[0],p[1],W])}).concat(Object.values(E.obj).filter(o=>!o.p&&(o.z??T.altura(o.n))>0).map(o=>{const m=T.medida(o.n);return[o.x,o.y,Math.max(...m)*o.s*.47]}));
   for(let i=0,t=0;i<c&&t<c*30;t++){const n=ns[Math.random()*ns.length|0],px=x+Math.random()*w,py=y+Math.random()*h,e=s*(.8+Math.random()*.4),R=Math.max(...T.medida(n))*e*.47;
     if(px<0||py<0||px>E.w||py>E.h||T.ocupada(px,py)||oc.some(o=>Math.hypot(o[0]-px,o[1]-py)<o[2]+R))continue;T.pone(n,px,py,{r:Math.random()*360,s:e});oc.push([px,py,R]);i++}};
 T.borra=(x,y,w,h,capas)=>{const E=T.E,q=c=>!capas||!capas.length||capas.includes(c);
-  if(q('objetos'))for(const id in E.obj){const o=E.obj[id];if(o.x>=x&&o.x<=x+w&&o.y>=y&&o.y<=y+h)pon('obj',id,null)}
+  if(q('objetos'))for(const id in E.obj){const o=E.obj[id];if(T.esTira(o)){T.cortaTira(id,(a,b)=>a>=x&&a<=x+w&&b>=y&&b<=y+h);continue}if(o.x>=x&&o.x<=x+w&&o.y>=y&&o.y<=y+h)pon('obj',id,null)}
   if(q('paredes'))for(let j=Math.floor(y);j<y+h;j++)for(let i=Math.floor(x);i<x+w;i++)T.quitaMuro(i,j);
   if(q('liquidos')){for(let j=Math.floor(y);j<=y+h;j++)for(let i=Math.floor(x);i<=x+w;i++)T.quitaLiq(i,j)}
   if(q('suelo'))for(let j=Math.max(0,Math.round(y*2));j<Math.min(E.h*2,(y+h)*2);j++)for(let i=Math.max(0,Math.round(x*2));i<Math.min(E.w*2,(x+w)*2);i++)pon('suelo',j*1000+i,null)};
@@ -335,11 +338,11 @@ T.plano=()=>{const E=T.E,o=[];for(let y=0;y<E.h;y++){let l='';for(let x=0;x<E.w;
 /* ---------- guardar compacto ---------- */
 T.empaca=c=>{const E=T.E;
   if(c==='suelo'){const pal=[],f=[];for(let y=0;y<E.h*2;y++){let r='',u=-1,n=0;const saca=()=>{if(n)r+=(u<0?'':u.toString(36))+'.'+n+' '};for(let x=0;x<E.w*2;x++){const v=E.suelo[y*1000+x];let i=-1;if(v){i=pal.indexOf(v);if(i<0)i=pal.push(v)-1}if(i===u)n++;else{saca();u=i;n=1}}saca();f.push(r.trim())}return{pal,f}}
-  if(c==='obj'){const d={};for(const k in E.obj){const o=E.obj[k];d[k]=[o.n,o.x,o.y,o.r||0,o.s||1,o.f||0,o.z??null,o.o||0,...(o.t?[o.t]:[])]}return{d}}
+  if(c==='obj'){const d={};for(const k in E.obj){const o=E.obj[k];d[k]=[o.n,o.x,o.y,o.r||0,o.s||1,o.f||0,o.z??null,o.o||0,...(o.p?[o.t||'',o.p]:o.t?[o.t]:[])]}return{d}}
   return{d:E[c]}};
 T.abreCapa=(c,j)=>{const o={}; if(!j)return o;
   if(c==='suelo'){(j.f||[]).forEach((r,y)=>{let x=0;for(const t of String(r).split(' ')){if(!t)continue;const [a,n]=t.split('.');if(a!==''){const v=(j.pal||[])[parseInt(a,36)];for(let i=0;i<+n;i++)o[y*1000+x+i]=v}x+=+n}});return o}
-  if(c==='obj'){for(const k in j.d||{}){const a=j.d[k];if(!Array.isArray(a)||!isFinite(a[1])||!isFinite(a[2]))continue;const q={n:String(a[0]),x:+a[1],y:+a[2],r:+a[3]||0,s:+a[4]||1};if(a[5])q.f=1;if(a[6]!=null)q.z=+a[6];if(a[7])q.o=+a[7];if('ldtm'.includes(a[8]||'-'))q.t=a[8];o[k]=q}return o}
+  if(c==='obj'){for(const k in j.d||{}){const a=j.d[k];if(!Array.isArray(a)||!isFinite(a[1])||!isFinite(a[2]))continue;const q={n:String(a[0]),x:+a[1],y:+a[2],r:+a[3]||0,s:+a[4]||1};if(a[5])q.f=1;if(a[6]!=null)q.z=+a[6];if(a[7])q.o=+a[7];if('ldtm'.includes(a[8]||'-'))q.t=a[8];if(Array.isArray(a[9])&&a[9].length>4&&a[9].length%2===1&&a[9].every(Number.isFinite))q.p=a[9].slice();else if(/^tira_/.test(q.n))continue;o[k]=q}return o}
   for(const k in j.d||{})o[k]=Array.isArray(j.d[k])?[...j.d[k]]:j.d[k]; return o};
 T.fundir=(c,base,rem)=>{ // mezcla lo que llegó con lo que aún no se guardó
   const loc=T.E[c],ks=new Set([...Object.keys(loc),...Object.keys(rem)]);let n=0;
@@ -355,7 +358,7 @@ const TIPO=[['puente',/^puente|puente_cueva|puente_de_roca|piedras_para_cruzar/]
  ['tope',/pozo|fuente|columna$|estatua|trono|chimenea|cocina_|librero|estante|armario|carreta|catapulta|contenedor|nave_|tanque|deslizador|moto_|reactor|generador|sarcofago|altar|consola|casilleros|barra_|telar$|muela|vagoneta|fragua|capsula|tienda_campana|pabellon|jaula|panel_solar|antena|holomesa|torreta|puesto_|cerca|piedras_grupo|brasero|espejo|armadura|caldero|asteroide|pacas|lena_apilada|veta_|terminal/],
  ['dificil',/cultivo_|piedra|escombros|arbusto|cristal|hongos|estalagmita|tocon|tronco|barril|caja|mesa|escritorio|cama|litera|camilla|baul|cofre|comoda|pesebre|tina_|banco|ataud|tumba|telarana|esqueleto|huesos|monton_de_oro|sillon|ancla|huevos_alien|planta_alien|restos|cables|tuberia|fogata|agujero|libros_tirados|yunque|bote_|columna_rota|bidon/]];
 const tipoMem={};
-T.tipo=n=>{if(T.PLANOS&&T.PLANOS[n])return'plano';if(T.X[n])return T.X[n].paso;if(T.mias[n])return'libre';return tipoMem[n]||(tipoMem[n]=(TIPO.find(t=>t[1].test(n))||['libre'])[0])};
+T.tipo=n=>{if(T.TI&&T.TI[n])return T.TI[n].paso;if(T.PLANOS&&T.PLANOS[n])return'plano';if(T.X[n])return T.X[n].paso;if(T.mias[n])return'libre';return tipoMem[n]||(tipoMem[n]=(TIPO.find(t=>t[1].test(n))||['libre'])[0])};
 const FORZ={l:'libre',d:'dificil',t:'tope',m:'muro'};
 /* líneas de nivel de una función sobre una malla; cerradas o abiertas en el borde del mapa */
 const RES=5;
@@ -396,8 +399,8 @@ T.paraMesa=(op={})=>{const SL=op.sueltos||new Set(),E=T.E,mu=[],tra=[],R=v=>Math
     if((m===5||m===10)&&va&&'pvar'.includes(va)&&hay('muro_'+mat+'_'+HUECO[va]+'_horizontal')){if(va==='p'||va==='v')tra.push({k:va==='p'?'door':'limit',p:[l(b[0]),l(b[1])]});continue}
     if(!b.length)tra.push({k:'wall',p:[[cx-.16,cy-.16],[cx+.16,cy+.16]]},{k:'wall',p:[[cx+.16,cy-.16],[cx-.16,cy+.16]]});for(const d of b)tra.push({k:'wall',p:[[cx,cy],l(d)]})}
   /* 2. piezas: qué es cada una y qué parte del mapa tapa */
-  const lc=document.createElement('canvas'),lg=lc.getContext('2d',{willReadFrequently:true}),ob=[],pu=[];
-  for(const id in E.obj){const o=E.obj[id],su=!o.t&&T.muroSuelto(o.n),t0=o.t&&FORZ[o.t]||(su?'suelto':T.tipo(o.n)),ab=t0==='abismo',t=ab?'tope':t0;if(t==='libre')continue;const[w0,h0]=T.medida(o.n),w=w0*o.s,h=h0*o.s,a=(o.r||0)*Math.PI/180,co=Math.cos(a),si=Math.sin(a),gl=(x,y)=>{x*=o.s;y*=o.s;if(o.f)x=-x;return[o.x+x*co-y*si,o.y+x*si+y*co]};
+  const lc=document.createElement('canvas'),lg=lc.getContext('2d',{willReadFrequently:true}),ob=[],pu=[],ex=[];
+  for(const id in E.obj){const o=E.obj[id],su=!o.t&&T.muroSuelto(o.n),t0=o.t&&FORZ[o.t]||(su?'suelto':T.tipo(o.n)),ab=t0==='abismo',t=ab?'tope':t0,ti=T.esTira(o);if(t==='libre'&&!o.t&&(ti?T.tiraDef(o.n).abre:/escalera|rampa/.test(o.n))){if(ti)ex.push(...T.pedazos(o));else{const[w,h]=T.medida(o.n),a=(o.r||0)*Math.PI/180,c=Math.cos(a)*o.s,s=Math.sin(a)*o.s;ex.push([[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]].map(q=>[o.x+q[0]*w*c-q[1]*h*s,o.y+q[0]*w*s+q[1]*h*c]))}}if(t==='libre')continue;if(ti){const d=T.tiraDef(o.n);if(t==='puente'){pu.push(...T.pedazos(o,.86));continue}if(t==='muro'||d.linea&&t==='tope'){tra.push({k:t==='muro'?'wall':'limit',p:T.simpleTrazo(T.trazoMapa(o),.05)});continue}}const[w0,h0]=T.med(o),w=w0*o.s,h=h0*o.s,a=(o.r||0)*Math.PI/180,co=Math.cos(a),si=Math.sin(a),gl=(x,y)=>{x*=o.s;y*=o.s;if(o.f)x=-x;return[o.x+x*co-y*si,o.y+x*si+y*co]};
     if(t==='suelto'){for(const[k,p]of su)tra.push({k,p:p.map(q=>gl(...q))});continue}
     if(t==='plano'){for(const[k,p]of T.PLANOS[o.n])tra.push({k,p:p.map(q=>gl(...q))});continue}
     if(t==='puerta'){tra.push({k:'door',p:w>=h?[gl(-w0/2,0),gl(w0/2,0)]:[gl(0,-h0/2),gl(0,h0/2)]});continue}
@@ -405,12 +408,12 @@ T.paraMesa=(op={})=>{const SL=op.sueltos||new Set(),E=T.E,mu=[],tra=[],R=v=>Math
     if(t==='puente'){pu.push([[-.5,-.42],[.5,-.42],[.5,.42],[-.5,.42],[-.5,-.42]].map(q=>gl(w0>=h0?q[0]*w0:q[1]*w0,w0>=h0?q[1]*h0:q[0]*h0)));continue}
     if(t==='dificil'&&!o.t&&Math.max(w,h)<.5)continue;
     const Rr=Math.hypot(w,h)/2+.3,i0=Math.max(0,Math.floor((o.x-Rr)*RES)),j0=Math.max(0,Math.floor((o.y-Rr)*RES)),i1=Math.min(W,Math.ceil((o.x+Rr)*RES)+2),j1=Math.min(H,Math.ceil((o.y+Rr)*RES)+2),bw=i1-i0,bh=j1-j0;if(bw<1||bh<1)continue;if(lc.width<bw)lc.width=bw;if(lc.height<bh)lc.height=bh;lg.setTransform(1,0,0,1,0,0);lg.clearRect(0,0,bw,bh);lg.setTransform(RES,0,0,RES,1-i0,1-j0);lg.translate(o.x,o.y);lg.rotate(a);if(o.f)lg.scale(-1,1);lg.fillStyle='#fff';lg.imageSmoothingQuality='high';const p=T.pieza(o.n);
-    if(t==='tronco'){lg.beginPath();lg.arc(0,0,Math.max(.3,Math.max(w,h)*.1),0,7);lg.fill()}else if(T.X[o.n]?.pol){lg.beginPath();T.X[o.n].pol.forEach((q,i)=>lg[i?'lineTo':'moveTo'](q[0]*w,q[1]*h));lg.closePath();lg.lineWidth=.22;lg.strokeStyle='#fff';lg.fill();lg.stroke()}else if(!p||!p.r.ok||Math.min(w,h)<.5)lg.fillRect(-Math.max(w*.94,.34)/2,-Math.max(h*.94,.34)/2,Math.max(w*.94,.34),Math.max(h*.94,.34));else lg.drawImage(p.r.bm,p.x,p.y,p.a,p.b,-w/2,-h/2,w,h);
+    if(ti){const c=T.linea2(o);lg.lineJoin='round';lg.lineCap='butt';lg.strokeStyle='#fff';const ep=T.tiraDef(o.n).ep||.94,N=c.L.length-1;for(let i=0;i<N;i+=4){const b=Math.min(N,i+5);lg.beginPath();for(let k=Math.max(0,i-1);k<=b;k++)lg.lineTo(c.L[k][0]*o.s,c.L[k][1]*o.s);lg.lineWidth=Math.max(.3,T.anchoTrazo(o,c.L[Math.min(N,i+2)][2])*o.s*ep);lg.stroke()}}else if(t==='tronco'){lg.beginPath();lg.arc(0,0,Math.max(.3,Math.max(w,h)*.1),0,7);lg.fill()}else if(T.X[o.n]?.pol){lg.beginPath();T.X[o.n].pol.forEach((q,i)=>lg[i?'lineTo':'moveTo'](q[0]*w,q[1]*h));lg.closePath();lg.lineWidth=.22;lg.strokeStyle='#fff';lg.fill();lg.stroke()}else if(!p||!p.r.ok||Math.min(w,h)<.5)lg.fillRect(-Math.max(w*.94,.34)/2,-Math.max(h*.94,.34)/2,Math.max(w*.94,.34),Math.max(h*.94,.34));else lg.drawImage(p.r.bm,p.x,p.y,p.a,p.b,-w/2,-h/2,w,h);
     const d=lg.getImageData(0,0,bw,bh).data,ix=[],al=[];for(let j=0;j<bh;j++)for(let i=0;i<bw;i++){const q=(j*bw+i)*4,I=i+i0,J=j+j0;if(d[q+3]<20||I<1||J<1||I>=W-1||J>=H-1||t==='agua'&&d[q+2]<d[q]*1.08)continue;ix.push(J*W+I);al.push(d[q+3]/255)}
-    if(ix.length)ob.push({id,t:t==='tronco'?'tope':t,auto:!o.t&&!ab,ab,tr:t==='tronco',ix,al,sl:SL.has(id)})}
+    if(ix.length)ob.push({id,t:t==='tronco'?'tope':t,auto:!o.t&&!ab&&!ti,ab:ab||ti&&t==='tope',tr:t==='tronco',ix,al,sl:SL.has(id)})}
   const junta=(t,v)=>{for(const q of ob)if(q.t===t&&!q.sl){v=v||new Float32Array(W*H);q.ix.forEach((k,i)=>{if(q.al[i]>v[k])v[k]=q.al[i]})}return v};
   // un puente abre el paso sobre un abismo
-  let abre=null;if(pu.length&&ob.some(q=>q.ab)){const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d',{willReadFrequently:true});g.setTransform(RES,0,0,RES,1,1);g.fillStyle='#fff';for(const q of pu){g.beginPath();q.forEach((z,i)=>g[i?'lineTo':'moveTo'](z[0],z[1]));g.fill()}const d=g.getImageData(0,0,W,H).data;abre=new Uint8Array(W*H);for(let k=0;k<W*H;k++)abre[k]=d[k*4+3]>90?1:0;for(const q of ob)if(q.ab)q.al=q.al.map((a,i)=>abre[q.ix[i]]?0:a)}
+  let abre=null;if((pu.length||ex.length)&&ob.some(q=>q.ab)){const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d',{willReadFrequently:true});g.setTransform(RES,0,0,RES,1,1);g.fillStyle='#fff';for(const q of[...pu,...ex]){g.beginPath();q.forEach((z,i)=>g[i?'lineTo':'moveTo'](z[0],z[1]));g.fill()}const d=g.getImageData(0,0,W,H).data;abre=new Uint8Array(W*H);for(let k=0;k<W*H;k++)abre[k]=d[k*4+3]>90?1:0;for(const q of ob)if(q.ab)q.al=q.al.map((a,i)=>abre[q.ix[i]]?0:a)}
   /* 3. la roca natural, suavizada */
   let ro=null;if(P2&&Pincel.campos().hayRoca){ro=new Float32Array(W*H);for(let j=0;j<H;j++)for(let i=0;i<W;i++)ro[j*W+i]=Math.max(-1,Math.min(1,Pincel.piedra(lim((i-.5)/RES,E.w),lim((j-.5)/RES,E.h))));
     for(let v=0;v<2;v++){const q=ro.slice();for(let j=0;j<H;j++)for(let i=0;i<W;i++){let s=0,n=0;for(let b=-1;b<=1;b++)for(let a=-1;a<=1;a++){const I=i+a,J=j+b;if(I<0||J<0||I>=W||J>=H)continue;const k=(a?1:2)*(b?1:2);s+=q[J*W+I]*k;n+=k}ro[j*W+i]=s/n}}
@@ -446,9 +449,9 @@ T.paraMesa=(op={})=>{const SL=op.sueltos||new Set(),E=T.E,mu=[],tra=[],R=v=>Math
   const tipos={};for(const q of ob)if(q.sl)tipos[q.id]=q.t;return{muros:sal,abiertos,sueltos:SL.size?listaSueltos(SL,tipos,lu):[],luces:lu.slice(0,60).map(l=>[R(l[0]),R(l[1]),R(l[2])])}};
 /* ---------- objetos que llegan sueltos a la mesa ---------- */
 const FIJO=/^(muro_|liquido|lago_|edificio_|cultivo_(?!calabaza_suelta|pacas|espanta)|cueva_(?!vagoneta)|mazmorra_muro)|pueblo_(casa|iglesia|taberna|cobertizo|molino|fuente|pozo|fragua)|arbol|pino_|roble_|arbusto|flores_real|helecho|hierba_|camino|cascada|puente|puerta|reja|barrera|escaleras|columna(?!_rota)|muralla|castillo_torre|chimenea|cocina_|barra_|tuberia|cables|panel_solar|antena|reactor|generador|domo|estacion|nodriza|tocon|tronco|telarana|cadenas|ventilador|_techo|luz_|agujero|(^|_)rio_|junco|nenufar/;
-T.movil=n=>{if(T.X[n])return T.X[n].mueve;const m=T.mias[n];if(m)return m.tipo!=='suelo';const z=T.altura(n);return z>0&&z<3&&!FIJO.test(n)&&!(T.PLANOS&&T.PLANOS[n])};
+T.movil=n=>{if(T.TI&&T.TI[n])return false;if(T.X[n])return T.X[n].mueve;const m=T.mias[n];if(m)return m.tipo!=='suelo';const z=T.altura(n);return z>0&&z<3&&!FIJO.test(n)&&!(T.PLANOS&&T.PLANOS[n])};
 const sobreO=(o,x,y)=>{const[w,h]=T.medida(o.n),a=-(o.r||0)*Math.PI/180,dx=x-o.x,dy=y-o.y;return Math.abs(dx*Math.cos(a)-dy*Math.sin(a))<=w*o.s/2&&Math.abs(dx*Math.sin(a)+dy*Math.cos(a))<=h*o.s/2};
-T.sueltas=(max=250)=>{const E=T.E,L=[],techo=[];for(const id in E.obj){const o=E.obj[id],z=o.z??T.altura(o.n);if(z>=3&&!/^muro_|puerta|reja/.test(o.n)&&!T.movil(o.n))techo.push(o);else if(T.movil(o.n)&&o.x>0&&o.y>0&&o.x<E.w&&o.y<E.h)L.push([id,o])}
+T.sueltas=(max=250)=>{const E=T.E,L=[],techo=[];for(const id in E.obj){const o=E.obj[id],z=o.z??T.altura(o.n);if(z>=3&&!o.p&&!/^muro_|puerta|reja/.test(o.n)&&!T.movil(o.n))techo.push(o);else if(T.movil(o.n)&&o.x>0&&o.y>0&&o.x<E.w&&o.y<E.h)L.push([id,o])}
   const q=L.filter(([,o])=>!techo.some(t=>sobreO(t,o.x,o.y))),v=n=>/cofre|baul/.test(n)?3:/piedra_real|roca|escombro/.test(n)?0:1;if(q.length>max)q.sort((a,b)=>v(b[1].n)-v(a[1].n)||T.medida(b[1].n)[0]*b[1].s-T.medida(a[1].n)[0]*a[1].s);return new Set(q.slice(0,max).map(a=>a[0]))};
 const conMem=new Map();
 function contorno(n){if(conMem.has(n))return conMem.get(n);const p=T.pieza(n),[w,h]=T.medida(n),C=26,W=Math.max(6,Math.round(C*Math.min(1,w/h)))+2,H=Math.max(6,Math.round(C*Math.min(1,h/w)))+2;let r=[[-.47,-.47],[.47,-.47],[.47,.47],[-.47,.47]];
