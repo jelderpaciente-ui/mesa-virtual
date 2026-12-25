@@ -138,6 +138,15 @@ button:active:not(:disabled){transform:scale(.97)}
  #opts{top:auto;bottom:6px;left:56px;right:6px}
 
  #toast{left:50%;bottom:70px}
+ header{overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+ header::-webkit-scrollbar{display:none}
+ header .ib{flex:0 0 32px;padding:4px 0;text-align:center}
+ header #bSide{position:sticky;right:0;background:#33291e;z-index:1}
+ #net{min-width:0;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ #bTaller{flex:0 0 32px;width:32px;overflow:hidden;white-space:nowrap;text-overflow:clip;order:-1;padding:4px 7px!important}
+ #net{flex:0 0 auto!important;max-width:30px}
+ #toast,body.sidec #toast{left:62px;right:8px;transform:none;max-width:none;top:56px;bottom:auto;font-size:14px;z-index:6}
+ #ctx{max-height:78vh;overflow:auto}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -2331,15 +2340,17 @@ button:active:not(:disabled){transform:scale(.97)}
   function saveDMs(c) {
     LS.set(dmKey(c), JSON.stringify([...dmSet]));
   }
+  const PRU = /\/prueba\//.test(location.pathname) ? "prueba-" : "";
   const LS = { get: (k) => {
     try {
-      return localStorage.getItem(k);
+      const v = localStorage.getItem(PRU + k);
+      return v === null && PRU && /^vtt_(id|name|code|dms_.*)$/.test(k) ? localStorage.getItem(k) : v;
     } catch (e) {
       return null;
     }
   }, set: (k, v) => {
     try {
-      localStorage.setItem(k, v);
+      localStorage.setItem(PRU + k, v);
     } catch (e) {
     }
   } };
@@ -2350,11 +2361,128 @@ button:active:not(:disabled){transform:scale(.97)}
     for (const b of r) s += a[b % a.length];
     return s;
   };
-  const myId = LS.get("vtt_id") || (() => {
+  let myId = LS.get("vtt_id") || (() => {
     const n = rid(12);
     LS.set("vtt_id", n);
     return n;
   })();
+  // --- Llave de DM y cuentas de jugadores. Aqui no hay ninguna contrasena: solo huellas de un solo sentido.
+  const equipoId = myId, SS = { get: (k) => {
+    try {
+      return sessionStorage.getItem(k);
+    } catch (e) {
+      return null;
+    }
+  }, set: (k, v) => {
+    try {
+      v === null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v);
+    } catch (e) {
+    }
+  } };
+  const lsQuita = (k) => {
+    try {
+      localStorage.removeItem(PRU + k);
+    } catch (e) {
+    }
+  };
+  const hayCifrado = () => !!(window.crypto && crypto.subtle);
+  const aHex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+  const deHex = (h) => new Uint8Array((String(h).match(/../g) || []).map((x) => parseInt(x, 16)));
+  const txt = (t) => new TextEncoder().encode(t);
+  const huella = async (t) => aHex(await crypto.subtle.digest("SHA-256", txt(t)));
+  const alAzar = (n) => aHex(crypto.getRandomValues(new Uint8Array(n)));
+  async function deriva(clave, sal, vueltas) {
+    const k = await crypto.subtle.importKey("raw", txt(String(clave).trim().normalize("NFC")), "PBKDF2", false, ["deriveBits"]);
+    return aHex(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: deHex(sal), iterations: vueltas }, k, 256));
+  }
+  async function firma(llave, reto) {
+    const k = await crypto.subtle.importKey("raw", deHex(llave), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    return aHex(await crypto.subtle.sign("HMAC", k, txt(reto)));
+  }
+  const HEX64 = /^[0-9a-f]{64}$/, HEX32 = /^[0-9a-f]{32}$/;
+  const DM_SAL = "c7703d77b01e3140e6107b11e0213e3c", DM_VUELTAS = 600000, DM_MESA = "2f53ca1f4f9b7a35bea03eeab8b337aaaa90fdcec939b5f91ab2d75a59c81753", DM_ROL = "6a1531c4d1a1b637b05dbefa6e6ad20bb9b5c1b7908bd0b8e9162ddc56936def";
+  let dmK = null;
+  const prueba = async (e) => dmK ? huella(dmK + "|" + e) : "";
+  const llaveVale = async (e, h) => !!dmK && await huella(await prueba(e)) === h;
+  window.__llave = { vale: (e, h) => llaveVale(e, h).catch(() => false) };
+  function llaveGuardada() {
+    const k = SS.get("vtt_llave") || LS.get("vtt_llave");
+    return k && HEX64.test(k) ? k : null;
+  }
+  async function ponLlave(clave, recordar) {
+    const antes = dmK;
+    dmK = clave ? await deriva(clave, DM_SAL, DM_VUELTAS) : llaveGuardada();
+    if (!await llaveVale("mesa", DM_MESA)) {
+      dmK = antes;
+      if (!clave) {
+        SS.set("vtt_llave", null);
+        lsQuita("vtt_llave");
+      }
+      return false;
+    }
+    SS.set("vtt_llave", dmK);
+    if (recordar) LS.set("vtt_llave", dmK);
+    return true;
+  }
+  const J_VUELTAS = 3e5;
+  const nomLimpio = (n) => String(n || "").normalize("NFC").replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e]/g, "").replace(/\s+/g, " ").trim().slice(0, 24);
+  const nomLlave = (n) => encodeURIComponent(nomLimpio(n).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
+  const privada = (col) => col === "cuentas" || col.startsWith("jug/");
+  const cuentas = () => store.cuentas = store.cuentas || {};
+  const fallos = /* @__PURE__ */ new Map();
+  const cerradoK = () => "vtt_cerrado_" + roomCode;
+  let cred = null;
+  const sesK = (c) => "vtt_ses_" + c;
+  function sesion(c) {
+    try {
+      const o = JSON.parse(SS.get(sesK(c)) || LS.get(sesK(c)) || "null");
+      return o && o.nom && HEX64.test(o.k) ? o : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  function guardaSesion(c, o, recordar) {
+    const v = JSON.stringify(o);
+    SS.set(sesK(c), v);
+    if (recordar || LS.get(sesK(c))) LS.set(sesK(c), v);
+  }
+  function olvidaSesion(c) {
+    SS.set(sesK(c), null);
+    lsQuita(sesK(c));
+  }
+  // cosas propias del jugador (su biblioteca): se guardan tambien en la mesa del DM
+  const mioCol = () => "data/users/" + myId, pendK = () => "vtt_pend_" + roomCode + "_" + myId;
+  let pend = /* @__PURE__ */ new Map(), pendN = 0;
+  const pendGuarda = () => LS.set(pendK(), JSON.stringify([...pend.keys()]));
+  function subeMio(id) {
+    pend.set(id, ++pendN);
+    pendGuarda();
+    if (connected && hostConn) mandaMio(id);
+  }
+  function mandaMio(id) {
+    send(hostConn, { t: "mio", id, n: pend.get(id), data: clone((own[mioCol()] || {})[id]) || null });
+  }
+  function traeMio(m) {
+    const col = mioCol(), cur = own[col] = own[col] || {}, mis = m.mis || {};
+    try {
+      for (const id of JSON.parse(LS.get(pendK()) || "[]")) if (!pend.has(id)) pend.set(id, ++pendN);
+    } catch (e) {
+    }
+    if (m.nueva) for (const id of Object.keys(cur)) pend.set(id, ++pendN);
+    for (const id of Object.keys(cur)) if (!(id in mis) && !pend.has(id)) {
+      delete cur[id];
+      persist(col + "/" + id, null);
+      notify(col, "removed", id, null);
+    }
+    for (const id of Object.keys(mis)) if (!pend.has(id)) {
+      const had = id in cur;
+      if (had && JSON.stringify(cur[id]) === JSON.stringify(mis[id])) continue;
+      cur[id] = mis[id];
+      persist(col + "/" + id, mis[id]);
+      notify(col, had ? "modified" : "added", id, mis[id]);
+    }
+    pendGuarda();
+  }
   const PEER_OPTS = window.__PEER_OPTS || { config: { iceServers: [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }, { urls: "stun:global.stun.twilio.com:3478" }] } };
   const CODE_RE = /^[a-z0-9-]{4,40}$/;
   let role = null;
@@ -2382,7 +2510,31 @@ button:active:not(:disabled){transform:scale(.97)}
   let idb = null;
   const dirtyDocs = /* @__PURE__ */ new Map();
   let flushT = 0;
-  function idbOpen(name) {
+  // En la version de prueba se trabaja con una copia: la mesa principal solo se lee, una vez.
+  async function idbOpen(name) {
+    if (!PRU) return idbAbre(name);
+    const d = await idbAbre(PRU + name), marca = "vtt_copia_" + name;
+    if (LS.get(marca)) return d;
+    try {
+      const hay = indexedDB.databases ? (await indexedDB.databases()).some((q) => q.name === name) : false;
+      if (hay) {
+        const o = await idbAbre(name);
+        for (const st of ["docs", "assets"]) {
+          const ks = await rq(o.transaction(st, "readonly").objectStore(st).getAllKeys());
+          for (const k of ks) {
+            const v = await rq(o.transaction(st, "readonly").objectStore(st).get(k));
+            await rq(d.transaction(st, "readwrite").objectStore(st).put(v, k));
+          }
+        }
+        o.close();
+      }
+      LS.set(marca, "1");
+    } catch (e) {
+      console.warn("copia", e);
+    }
+    return d;
+  }
+  function idbAbre(name) {
     return new Promise((res, rej) => {
       const r = indexedDB.open(name, 1);
       r.onupgradeneeded = () => {
@@ -2506,7 +2658,7 @@ button:active:not(:disabled){transform:scale(.97)}
     }
   }
   function afterHostChange(col, id, op, data, except) {
-    if (isOwnPath(col)) return;
+    if (isOwnPath(col) || privada(col)) return;
     const type = op === "delete" ? "removed" : "chg";
     const m = { t: "chg", col, id, op, data: op === "delete" ? null : store[col][id] };
     qChg(m, except, col === "fogs" ? id : null, col === "lib");
@@ -2536,6 +2688,7 @@ button:active:not(:disabled){transform:scale(.97)}
         }
         applyLocal(col, id, op, data);
         if (role === "host") afterHostChange(col, id, op, data);
+        else if (col === mioCol()) subeMio(id);
       };
       return {
         onSnapshot(fn) {
@@ -2718,10 +2871,12 @@ button:active:not(:disabled){transform:scale(.97)}
     return myId;
   }, async canEdit() {
     return role === "host" || isDmRole;
+  }, async nombre() {
+    return role === "client" && cred ? cred.nom : "";
   } };
   function hostStart(code) {
     return new Promise((res, rej) => {
-      peer = new Peer(code, PEER_OPTS);
+      peer = new Peer(PRU + code, PEER_OPTS);
       peer.on("error", (e) => {
         rej(e);
       });
@@ -2747,6 +2902,14 @@ button:active:not(:disabled){transform:scale(.97)}
       });
     });
   }
+  function hostOffline(code) {
+    myPeerKey = code;
+    role = "host";
+    roomCode = code;
+    loadDMs(code);
+    peersMap.set(myPeerKey, { presence: {} });
+    setConn(false);
+  }
   function snapshotFor(dm) {
     const d = {};
     for (const c of READ_ALL) d[c] = store[c] || {};
@@ -2764,12 +2927,16 @@ button:active:not(:disabled){transform:scale(.97)}
   }
   function onClient(conn) {
     const info = { conn, uid: null, fogs: /* @__PURE__ */ new Set(), dm: false };
-    conn.on("open", () => {
-      conns.set(conn.peer, info);
-    });
+    setTimeout(() => {
+      if (!info.ok) try {
+        conn.close();
+      } catch (e) {
+      }
+    }, 6e5);
     conn.on("data", (m) => {
       try {
-        hostMsg(info, m);
+        if (!info.ok) puerta(info, m).catch((e) => console.warn("puerta", e));
+        else hostMsg(info, m);
       } catch (e) {
         console.warn("hostMsg", e);
       }
@@ -2784,27 +2951,115 @@ button:active:not(:disabled){transform:scale(.97)}
     conn.on("close", gone);
     conn.on("error", gone);
   }
+  function pideLlave(info, mal) {
+    info.retoDM = alAzar(16);
+    send(info.conn, { t: "pidellave", n: info.retoDM, mal: !!mal });
+  }
+  // Nadie recibe ni cambia nada de la mesa hasta que pasa por aqui.
+  async function puerta(info, m) {
+    const conn = info.conn, no = (c, x) => send(conn, { t: "no", c, ...x });
+    if (!m || info.ocupada) return;
+    if (m.t === "hello") {
+      if (!m.v2) return;
+      const nom = nomLimpio(m.nom), k = nomLlave(nom);
+      if (!k) return no("nombre");
+      const a = cuentas()[k];
+      info.cta = k;
+      info.nom = nom;
+      info.reto = alAzar(16);
+      if (a) {
+        const f = fallos.get(k);
+        if (f && f.hasta > Date.now()) return no("espera", { seg: Math.ceil((f.hasta - Date.now()) / 1e3) });
+        send(conn, { t: "reto", s: a.s, i: a.i, n: info.reto });
+      } else if (LS.get(cerradoK())) no("cerrado");
+      else send(conn, { t: "nuevo", s: info.sal = alAzar(16), i: J_VUELTAS, n: info.reto });
+      return;
+    }
+    if (m.t === "crea" && info.sal && info.cta) {
+      if (cuentas()[info.cta]) return no("ocupado");
+      if (LS.get(cerradoK())) return no("cerrado");
+      if (!HEX64.test(m.v)) return no("clave");
+      const usados = new Set(Object.values(cuentas()).map((a2) => a2.id));
+      const id = /^[a-z0-9]{8,40}$/.test(m.uid) && !usados.has(m.uid) && m.uid !== equipoId ? m.uid : rid(12);
+      applyLocal("cuentas", info.cta, "set", { nom: info.nom, id, s: info.sal, i: J_VUELTAS, v: m.v, ts: Date.now() });
+      return pasa(info, m, true);
+    }
+    if (m.t === "entra" && info.reto && info.cta) {
+      const a = cuentas()[info.cta], reto = info.reto;
+      info.reto = null;
+      if (!a) return no("clave");
+      const f = fallos.get(info.cta) || { n: 0, hasta: 0 };
+      if (f.hasta > Date.now()) return no("espera", { seg: Math.ceil((f.hasta - Date.now()) / 1e3) });
+      info.ocupada = true;
+      const bien = await firma(a.v, reto) === m.p;
+      info.ocupada = false;
+      if (!bien) {
+        f.n++;
+        if (f.n % 5 === 0) f.hasta = Date.now() + 6e4;
+        fallos.set(info.cta, f);
+        return no("clave");
+      }
+      fallos.delete(info.cta);
+      info.retoDM = reto;
+      return pasa(info, m, false);
+    }
+  }
+  async function pasa(info, m, nueva) {
+    const conn = info.conn, a = cuentas()[info.cta];
+    info.uid = a.id;
+    if (banned.has(info.uid)) {
+      send(conn, { t: "kicked" });
+      setTimeout(() => {
+        try {
+          conn.close();
+        } catch (e) {
+        }
+      }, 400);
+      return;
+    }
+    const toca = dmSet.has(info.uid);
+    info.ocupada = true;
+    info.dm = toca && !!m.dm && !!info.retoDM && await firma(await prueba("rol"), info.retoDM) === m.dm;
+    info.retoDM = null;
+    info.ocupada = false;
+    info.ok = true;
+    applyLocal("cuentas", info.cta, "update", { ult: Date.now() });
+    conns.set(conn.peer, info);
+    peersMap.set(conn.peer, { presence: {} });
+    send(conn, { t: "init", uid: a.id, nom: a.nom, nueva, mis: store["jug/" + a.id] || {}, data: snapshotFor(info.dm), dm: info.dm, dms: dmList(), you: conn.peer, peers: [...peersMap].map(([peer2, v]) => ({ peer: peer2, presence: v.presence })) });
+    firePeers();
+    bcast({ t: "pres", peer: conn.peer, p: {} });
+    sendDms();
+    if (toca && !info.dm) pideLlave(info);
+  }
   function hostMsg(info, m) {
     const conn = info.conn;
-    if (m.t === "hello") {
-      info.uid = String(m.uid || "");
-      if (banned.has(info.uid)) {
-        send(conn, { t: "kicked" });
-        setTimeout(() => {
-          try {
-            conn.close();
-          } catch (e) {
-          }
-        }, 400);
-        return;
-      }
-      info.dm = dmSet.has(info.uid);
-      conns.set(conn.peer, info);
-      peersMap.set(conn.peer, { presence: {} });
-      send(conn, { t: "init", data: snapshotFor(info.dm), dm: info.dm, dms: dmList(), you: conn.peer, peers: [...peersMap].map(([peer2, v]) => ({ peer: peer2, presence: v.presence })) });
-      firePeers();
-      bcast({ t: "pres", peer: conn.peer, p: {} });
-      sendDms();
+    if (m.t === "mio") {
+      const id = String(m.id || ""), col = "jug/" + info.uid, c = store[col] || {};
+      if (!/^[\w-]{1,60}$/.test(id)) return;
+      if (m.data === null) applyLocal(col, id, "delete");
+      else if (typeof m.data === "object" && JSON.stringify(m.data).length < 4e5 && (id in c || Object.keys(c).length < 3e3)) applyLocal(col, id, "set", m.data);
+      send(conn, { t: "mioOk", id, n: m.n });
+      return;
+    }
+    if (m.t === "cambia") {
+      const a = cuentas()[info.cta];
+      const bien = a && HEX32.test(m.s) && HEX64.test(m.v);
+      if (bien) applyLocal("cuentas", info.cta, "update", { s: m.s, i: J_VUELTAS, v: m.v });
+      send(conn, { t: "ack", r: m.r, err: bien ? null : "invalid_argument" });
+      return;
+    }
+    if (m.t === "llave") {
+      const reto = info.retoDM;
+      if (!reto || !dmSet.has(info.uid) || info.dm) return;
+      info.retoDM = null;
+      prueba("rol").then((p) => firma(p, reto)).then((f) => {
+        if (f === m.p && dmSet.has(info.uid)) {
+          info.dm = true;
+          send(conn, { t: "role", dm: true });
+          sendDms();
+        } else if ((info.malDM = (info.malDM || 0) + 1) < 5) pideLlave(info, true);
+      });
       return;
     }
     if (m.t === "pres") {
@@ -2852,10 +3107,17 @@ button:active:not(:disabled){transform:scale(.97)}
     if (m.t === "w") {
       const [col, id] = colOf(m.path);
       let err = null;
-      if (isOwnPath(col) || !(info.dm || rules.ok(col))) err = "invalid_argument";
+      const ob0 = col === "npcs" && !info.dm && m.op === "update" && m.data && store.npcs && store.npcs[id];
+      const mueble = !!(ob0 && ob0.kind === "obj" && ob0.mv && !ob0.lk && !ob0.hid && Object.keys(m.data).length && Object.keys(m.data).every((q) => (q === "x" || q === "y") && Number.isFinite(m.data[q])));
+      if (isOwnPath(col) || privada(col) || !(info.dm || rules.ok(col) || mueble)) err = "invalid_argument";
       else {
         try {
-          applyLocal(col, id, m.op, m.data);
+          window.__mueble = mueble ? col + "/" + id : null;
+          try {
+            applyLocal(col, id, m.op, m.data);
+          } finally {
+            window.__mueble = null;
+          }
           afterHostChange(col, id, m.op, m.data, conn.peer);
         } catch (e) {
           err = e.code || "invalid_argument";
@@ -2890,15 +3152,152 @@ button:active:not(:disabled){transform:scale(.97)}
       if (on) dmSet.add(info.uid);
       else dmSet.delete(info.uid);
       saveDMs(roomCode);
-      info.dm = !!on;
-      send(info.conn, { t: "role", dm: !!on });
+      if (on) {
+        if (!info.dm) {
+          info.malDM = 0;
+          pideLlave(info);
+        }
+      } else {
+        info.dm = false;
+        info.retoDM = null;
+        send(info.conn, { t: "role", dm: false });
+      }
       sendDms();
+    },
+    esperaLlave(peerKey) {
+      const info = conns.get(peerKey);
+      return !!(info && !info.dm && dmSet.has(info.uid));
+    },
+    cuentas() {
+      if (role !== "host") return [];
+      const on = new Set([...conns.values()].map((c) => c.uid));
+      return Object.entries(cuentas()).map(([k, a]) => ({ k, nom: a.nom, id: a.id, ult: a.ult || a.ts, on: on.has(a.id), cosas: Object.keys(store["jug/" + a.id] || {}).length })).sort((a, b) => b.on - a.on || a.nom.localeCompare(b.nom));
+    },
+    async nuevaClave(k, clave) {
+      const a = role === "host" && cuentas()[k];
+      if (!a) return false;
+      const s = alAzar(16), v = await deriva(clave, s, J_VUELTAS);
+      applyLocal("cuentas", k, "update", { s, i: J_VUELTAS, v });
+      fallos.delete(k);
+      return true;
+    },
+    borraCuenta(k) {
+      const a = role === "host" && cuentas()[k];
+      if (!a) return;
+      for (const [pk, c] of [...conns]) if (c.uid === a.id) {
+        this.kick(pk);
+        banned.delete(a.id);
+      }
+      for (const id of Object.keys(store["jug/" + a.id] || {})) applyLocal("jug/" + a.id, id, "delete");
+      applyLocal("cuentas", k, "delete");
+      dmSet.delete(a.id);
+      saveDMs(roomCode);
+    },
+    cerrado: () => !!LS.get(cerradoK()),
+    cierra(si) {
+      si ? LS.set(cerradoK(), "1") : lsQuita(cerradoK());
+    },
+    miCuenta: () => role === "client" && cred ? cred.nom : "",
+    async cambiaClave(clave) {
+      if (role !== "client" || !connected) throw new Error("sin conexi\xF3n");
+      const s = alAzar(16), v = await deriva(clave, s, J_VUELTAS);
+      await new Promise((res, rej) => {
+        const r = rid(8);
+        acks.set(r, { res, rej, t: setTimeout(() => {
+          acks.delete(r);
+          rej(new Error("sin respuesta"));
+        }, 15e3) });
+        send(hostConn, { t: "cambia", r, s, v });
+      });
+      cred.s = s;
+      cred.i = J_VUELTAS;
+      cred.k = v;
+      guardaSesion(roomCode, { nom: cred.nom, s, i: J_VUELTAS, k: v });
+    },
+    salir() {
+      olvidaSesion(roomCode);
+      SS.set("vtt_llave", null);
+      location.href = location.pathname + "?mesa=" + encodeURIComponent(roomCode) + "&auto=0";
     },
     banned: () => [...banned],
     unban(uid) {
       banned.delete(uid);
     }
   };
+  const falla = (c, seg) => Object.assign(new Error(c), { type: "cuenta", c, seg });
+  function vuelveAEntrar(t) {
+    if (kickedFlag) return;
+    kickedFlag = true;
+    olvidaSesion(roomCode);
+    tapa(t);
+    setTimeout(() => {
+      location.href = location.pathname + "?mesa=" + encodeURIComponent(roomCode) + "&auto=0";
+    }, 1800);
+  }
+  function tapa(t) {
+    const b = document.createElement("div");
+    b.style.cssText = "position:fixed;inset:0;z-index:100000;background:#000c;color:#efe3cc;display:flex;align-items:center;justify-content:center;font:18px system-ui;text-align:center;padding:20px";
+    b.textContent = t;
+    document.body.appendChild(b);
+  }
+  // Devuelve true si el mensaje era de la entrada. "dentro" = ya habia entrado y solo se reconecta.
+  async function identifica(c, m, dentro) {
+    if (m.t === "reto") {
+      if (!(cred.k && cred.s === m.s && cred.i === m.i)) {
+        if (!cred.clave) throw falla("cambio");
+        if (!(m.i >= 1e4 && m.i <= 2e6)) throw falla("clave");
+        cred.k = await deriva(cred.clave, m.s, m.i);
+        cred.s = m.s;
+        cred.i = m.i;
+      }
+      const o = { t: "entra", p: await firma(cred.k, m.n) };
+      if (!dmK && llaveGuardada()) await ponLlave("", false);
+      if (dmK && await llaveVale("rol", DM_ROL)) o.dm = await firma(await prueba("rol"), m.n);
+      send(c, o);
+    } else if (m.t === "nuevo") {
+      if (dentro || !cred.nuevo) throw falla("cambio");
+      if (!await cred.nuevo()) throw falla("cancelado");
+      cred.k = await deriva(cred.clave, m.s, J_VUELTAS);
+      cred.s = m.s;
+      cred.i = J_VUELTAS;
+      send(c, { t: "crea", uid: equipoId, v: cred.k });
+    } else if (m.t === "no") throw falla(m.c, m.seg);
+  }
+  let pidiendo = null;
+  function pideMiLlave(m) {
+    const intenta = async (clave, rec) => {
+      if (!await ponLlave(clave, rec) || !await llaveVale("rol", DM_ROL)) return false;
+      send(hostConn, { t: "llave", p: await firma(await prueba("rol"), m.n) });
+      return true;
+    };
+    if (pidiendo) pidiendo.remove();
+    const b = pidiendo = document.createElement("div");
+    b.id = "pideLlave";
+    b.style.cssText = "position:fixed;inset:0;z-index:99990;background:#000b;color:#efe3cc;display:flex;align-items:center;justify-content:center;font:15px system-ui;padding:16px";
+    b.innerHTML = '<div style="background:#211a13;border:1px solid #e0a04a;border-radius:12px;padding:20px;max-width:380px;width:100%"><b style="color:#e0a04a;font-size:17px">El DM te ofrece ser DM</b><p style="color:#a8987e;line-height:1.45;margin:8px 0">Para aceptarlo escribe la llave de DM.</p><input type="password" autocomplete="off" aria-label="Llave de DM" style="width:100%;box-sizing:border-box;background:#14100c;border:1px solid #4a3c2a;border-radius:6px;padding:9px;color:#efe3cc;font:inherit"><p class="e" style="color:#ff8a7a;min-height:20px;margin:6px 0"></p><button class="s" style="background:#e0a04a;color:#1a1209;border:0;border-radius:6px;padding:9px 16px;font:inherit;cursor:pointer">Aceptar</button> <button class="n" style="background:#2b2218;border:1px solid #4a3c2a;border-radius:6px;padding:8px 14px;color:#efe3cc;font:inherit;cursor:pointer">Ahora no</button></div>';
+    const i = b.querySelector("input"), e = b.querySelector(".e"), s = b.querySelector(".s"), fin = () => {
+      b.remove();
+      if (pidiendo === b) pidiendo = null;
+    };
+    if (m.mal) e.textContent = "Esa llave no es.";
+    b.querySelector(".n").onclick = fin;
+    s.onclick = async () => {
+      s.disabled = true;
+      e.textContent = "Comprobando\u2026";
+      if (await intenta(i.value, false)) fin();
+      else {
+        s.disabled = false;
+        e.textContent = "Esa llave no es.";
+        i.select();
+      }
+    };
+    i.onkeydown = (ev) => {
+      ev.stopPropagation();
+      if (ev.key === "Enter") s.click();
+    };
+    document.body.append(b);
+    i.focus();
+  }
   function clientStart(code) {
     roomCode = code;
     return new Promise((res, rej) => {
@@ -2913,7 +3312,7 @@ button:active:not(:disabled){transform:scale(.97)}
       peer.on("open", () => {
         role = "client";
         const connect = () => {
-          const c = peer.connect(code, { reliable: true });
+          const c = peer.connect(PRU + code, { reliable: true });
           hostConn = c;
           const timeout = setTimeout(() => {
             if (!done) {
@@ -2928,9 +3327,35 @@ button:active:not(:disabled){transform:scale(.97)}
           c.on("open", () => {
             clearTimeout(timeout);
             myPeerKey = peer.id;
-            send(c, { t: "hello", uid: myId });
+            send(c, { t: "hello", v2: 1, nom: cred.nom });
+            const callado = setTimeout(() => {
+              if (!done) {
+                done = true;
+                hostConn = null;
+                rej(new Error("el DM no responde"));
+              }
+            }, 2e4);
+            c.on("data", () => clearTimeout(callado));
           });
           c.on("data", (m) => {
+            if (m && (m.t === "reto" || m.t === "nuevo" || m.t === "no")) {
+              identifica(c, m, done).catch((e) => {
+                if (done) {
+                  if (e.c === "espera") return setTimeout(() => {
+                    try {
+                      c.close();
+                    } catch (er) {
+                    }
+                  }, 5e3);
+                  vuelveAEntrar("Tu contrase\xF1a cambi\xF3. Vuelve a entrar\u2026");
+                } else {
+                  done = true;
+                  hostConn = null;
+                  rej(e);
+                }
+              });
+              return;
+            }
             try {
               clientMsg(m, () => {
                 if (!done) {
@@ -2976,6 +3401,9 @@ button:active:not(:disabled){transform:scale(.97)}
     }
     if (m.t === "init") {
       myPeerKey = m.you || myPeerKey;
+      if (m.uid) myId = m.uid;
+      if (m.nom) cred.nom = m.nom;
+      traeMio(m);
       isDmRole = !!m.dm;
       dmPeers = new Set(m.dms || []);
       for (const col of m.dm ? READ_ALL.concat(["lib"]) : READ_ALL) {
@@ -2999,6 +3427,7 @@ button:active:not(:disabled){transform:scale(.97)}
         if (path.startsWith("fogs/") && docSubs[path].length) send(hostConn, { t: "subdoc", path });
       }
       setConn(true);
+      for (const id of pend.keys()) mandaMio(id);
       firePeers();
       ready2();
       return;
@@ -3015,6 +3444,17 @@ button:active:not(:disabled){transform:scale(.97)}
         c[m.id] = m.data;
         notify(m.col, had ? "modified" : "added", m.id, m.data);
       }
+      return;
+    }
+    if (m.t === "mioOk") {
+      if (pend.get(m.id) === m.n) {
+        pend.delete(m.id);
+        pendGuarda();
+      }
+      return;
+    }
+    if (m.t === "pidellave") {
+      pideMiLlave(m);
       return;
     }
     if (m.t === "ack") {
@@ -3119,15 +3559,25 @@ button:active:not(:disabled){transform:scale(.97)}
 #lobby input{width:100%;box-sizing:border-box;background:#14100c;border:1px solid #4a3c2a;border-radius:6px;padding:8px;color:#efe3cc;font:inherit;margin:4px 0}
 #lobby button{background:#2b2218;border:1px solid #4a3c2a;border-radius:6px;padding:8px 14px;color:#efe3cc;font:inherit;cursor:pointer;margin:4px 6px 4px 0}
 #lobby button.on{background:#e0a04a;color:#1a1209;border-color:#e0a04a}#lobby button:disabled{opacity:.5;cursor:wait}
-#lobby .err{color:#e5483b}#lobby code{background:#14100c;padding:2px 6px;border-radius:4px;color:#ffd24a}
-</style><div class="bx"><h2>\u{1F3B2} Mesa Virtual D&amp;D</h2><p>Mesa de rol por internet. El DM es el anfitri\xF3n: todo se guarda en su navegador y sus amigos entran con un c\xF3digo.</p>
-<h3>\u{1F451} Soy el DM</h3>
-<label><small>C\xF3digo de tu mesa (se queda guardado para las pr\xF3ximas sesiones)</small><input id="lbCode" maxlength="40" spellcheck="false"></label>
-<button id="lbHost" class="on">Abrir mi mesa</button>
-<h3>\u{1F3B2} Soy jugador</h3>
+#lobby .err{color:#ff8a7a;min-height:20px}#lobby .par{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}@media(max-width:460px){#lobby .par{grid-template-columns:1fr}}
+#lobby .rec{display:flex;gap:7px;align-items:center;color:#a8987e;font-size:13px;margin:4px 0 6px}#lobby .rec input{width:auto;margin:0}
+#lobby section{border-top:1px solid #3a2f21;margin-top:12px}#lobby .bx{display:flex;flex-direction:column}#lobby .inv #lbSJ{order:-1;border-top:0;margin-top:0}#lobby .inv #lbTop{order:-2}#lobby .inv #lbMsg{order:-1}#lobby [hidden]{display:none!important}
+#lobby #lbNu{background:#14100c;border:1px solid #e0a04a;border-radius:8px;padding:10px 12px;margin:8px 0}#lobby code{background:#14100c;padding:2px 6px;border-radius:4px;color:#ffd24a}
+</style><div class="bx${urlCode && CODE_RE.test(urlCode) ? " inv" : ""}"><div id="lbTop"><h2>\u{1F3B2} Mesa Virtual D&amp;D</h2><p>Mesa de rol por internet. El DM es el anfitri\xF3n: todo se guarda en su navegador y sus amigos entran con un c\xF3digo.</p>${PRU ? "<p style='color:#ffd24a'>Versi\xF3n de prueba: trabaja con una copia. Lo que hagas aqu\xED no cambia tu mesa normal.</p>" : ""}</div>
+<section id="lbSD"><h3>\u{1F451} Soy el DM</h3>
+<div class="par"><label><small>C\xF3digo de tu mesa</small><input id="lbCode" maxlength="40" spellcheck="false"></label>
+<label><small>Llave de DM</small><input id="lbKey" type="password" maxlength="80" autocomplete="off" placeholder="Solo la sabe el DM"></label></div>
+<label class="rec"><input id="lbKR" type="checkbox"> Recordar la llave en este equipo</label>
+<button id="lbHost" class="on">Abrir mi mesa</button><button id="lbOff">Preparar sin conexi\xF3n</button></section>
+<section id="lbSJ"><h3>\u{1F3B2} Soy jugador</h3>
 <label><small>C\xF3digo que te dio el DM</small><input id="lbJoin" maxlength="40" spellcheck="false" placeholder="mesa-xxxxxx"></label>
+<div class="par"><label><small>Tu nombre</small><input id="lbNom" maxlength="24" spellcheck="false" autocomplete="off"></label>
+<label><small>Tu contrase\xF1a</small><input id="lbPw" type="password" maxlength="80" autocomplete="off"></label></div>
+<div id="lbNu" hidden><p id="lbNuT" style="margin-top:0"></p><label><small>Rep\xEDtela para no equivocarte</small><input id="lbPw2" type="password" maxlength="80" autocomplete="off"></label><button id="lbCrea" class="on">Crear mi cuenta</button><button id="lbNo">Corregir el nombre</button></div>
+<label class="rec"><input id="lbJR" type="checkbox"> Recordarme en este equipo</label>
 <button id="lbGo" class="on">Entrar a la mesa</button>
-<p id="lbMsg" class="err"></p>
+<p style="font-size:13px">\xBFPrimera vez? Pon un nombre e inventa una contrase\xF1a. Con ese nombre y esa contrase\xF1a recuperas tus fichas y tu biblioteca desde cualquier equipo. No uses la de tu correo.</p></section>
+<p id="lbMsg" class="err" role="status"></p>
 <small>Necesitas internet. Si el DM cierra su pesta\xF1a, la mesa se apaga para todos (sus datos se guardan y vuelven al reabrirla).</small></div>`;
       document.body.append(el);
       const $ = (s) => el.querySelector(s), msg = (t) => {
@@ -3137,7 +3587,57 @@ button:active:not(:disabled){transform:scale(.97)}
       $("#lbJoin").value = urlCode && CODE_RE.test(urlCode) ? urlCode : "";
       const busy = (b) => {
         $("#lbHost").disabled = b;
+        $("#lbOff").disabled = b;
         $("#lbGo").disabled = b;
+      };
+      const ses0 = urlCode && CODE_RE.test(urlCode) ? sesion(urlCode) : null;
+      $("#lbNom").value = ses0 ? ses0.nom : LS.get("vtt_jnom") || LS.get("vtt_name") || "";
+      const pinta = () => {
+        const s = sesion($("#lbJoin").value.trim().toLowerCase()), mia = s && nomLlave(s.nom) === nomLlave($("#lbNom").value);
+        $("#lbPw").placeholder = mia ? "Guardada en este equipo" : "";
+        $("#lbJR").checked = !!(mia && LS.get(sesK($("#lbJoin").value.trim().toLowerCase())));
+      };
+      pinta();
+      $("#lbJoin").onchange = $("#lbNom").onchange = pinta;
+      if (llaveGuardada()) $("#lbKey").placeholder = "Guardada en este equipo";
+      $("#lbKR").checked = !!LS.get("vtt_llave");
+      const enter = (de, a) => {
+        $(de).onkeydown = (e) => {
+          if (e.key === "Enter" && !$(a).disabled) $(a).click();
+        };
+      };
+      enter("#lbCode", "#lbHost");
+      enter("#lbKey", "#lbHost");
+      enter("#lbJoin", "#lbGo");
+      enter("#lbNom", "#lbGo");
+      enter("#lbPw", "#lbGo");
+      enter("#lbPw2", "#lbCrea");
+      let malas = 0, hastaK = 0;
+      const conLlave = async () => {
+        if (!hayCifrado()) {
+          msg("Este navegador no puede comprobar la llave aqu\xED. Abre la mesa con su enlace https.");
+          return false;
+        }
+        if (hastaK > Date.now()) {
+          msg("Demasiados intentos. Espera " + Math.ceil((hastaK - Date.now()) / 1e3) + " segundos.");
+          return false;
+        }
+        const clave = $("#lbKey").value;
+        if (!clave.trim() && !llaveGuardada()) {
+          msg("Escribe la llave de DM.");
+          $("#lbKey").focus();
+          return false;
+        }
+        msg("Comprobando la llave\u2026");
+        if (!$("#lbKR").checked) lsQuita("vtt_llave");
+        const era = !clave.trim();
+        if (await ponLlave(clave.trim(), $("#lbKR").checked)) return true;
+        if (++malas % 5 === 0) hastaK = Date.now() + 3e4;
+        msg(era ? "Vuelve a escribir la llave de DM." : "Esa no es la llave de DM.");
+        $("#lbKey").placeholder = "";
+        $("#lbKey").focus();
+        $("#lbKey").select();
+        return false;
       };
       $("#lbHost").onclick = async () => {
         const code = $("#lbCode").value.trim().toLowerCase();
@@ -3146,6 +3646,10 @@ button:active:not(:disabled){transform:scale(.97)}
           return;
         }
         busy(true);
+        if (!await conLlave().catch(() => false)) {
+          busy(false);
+          return;
+        }
         msg("Abriendo la mesa\u2026");
         try {
           idb = await idbOpen("vtt-mesa-" + code);
@@ -3165,18 +3669,97 @@ button:active:not(:disabled){transform:scale(.97)}
           msg(e && e.type === "unavailable-id" ? "Ese c\xF3digo ya est\xE1 en uso: otra pesta\xF1a tuya o alguien m\xE1s lo est\xE1 usando. Cambia el c\xF3digo." : "No se pudo abrir la mesa (" + (e && (e.type || e.message) || "error") + "). Revisa tu internet.");
         }
       };
+      $("#lbOff").onclick = async () => {
+        const code = $("#lbCode").value.trim().toLowerCase();
+        if (!CODE_RE.test(code)) {
+          msg("El c\xF3digo: 4 a 40 letras min\xFAsculas, n\xFAmeros o guiones.");
+          return;
+        }
+        busy(true);
+        if (!await conLlave().catch(() => false)) {
+          busy(false);
+          return;
+        }
+        try {
+          idb = await idbOpen("vtt-mesa-" + code);
+          await idbLoad();
+          hostOffline(code);
+          window.__mesaOff = 1;
+          LS.set("vtt_code", code);
+          el.remove();
+          resolve("host");
+        } catch (e) {
+          busy(false);
+          msg("Este navegador no deja guardar aqu\xED.");
+        }
+      };
       $("#lbGo").onclick = async () => {
         const code = $("#lbJoin").value.trim().toLowerCase();
         if (!CODE_RE.test(code)) {
           msg("Escribe el c\xF3digo que te dio el DM.");
           return;
         }
+        const nom = nomLimpio($("#lbNom").value), clave = $("#lbPw").value.trim(), s = sesion(code), mia = !clave && s && nomLlave(s.nom) === nomLlave(nom);
+        if (!hayCifrado()) {
+          msg("Este navegador no puede usar contrase\xF1as aqu\xED. Abre la mesa con su enlace https.");
+          return;
+        }
+        if (!nom) {
+          msg("Escribe tu nombre.");
+          $("#lbNom").focus();
+          return;
+        }
+        if (!mia && !clave) {
+          msg("Escribe tu contrase\xF1a. Si es tu primera vez, inventa una.");
+          $("#lbPw").focus();
+          return;
+        }
+        const rec = $("#lbJR").checked;
+        cred = mia ? { ...s } : { nom, clave };
+        cred.nuevo = mia ? null : () => new Promise((si) => {
+          if (clave.length < 4) {
+            si(false);
+            msg("La contrase\xF1a tiene que tener 4 letras o m\xE1s.");
+            return;
+          }
+          msg("");
+          $("#lbNuT").textContent = "En esta mesa no hay nadie llamado \xAB" + nom + "\xBB. \xBFCreo tu cuenta con ese nombre?";
+          $("#lbNu").hidden = false;
+          $("#lbGo").hidden = true;
+          $("#lbNom").disabled = $("#lbPw").disabled = true;
+          $("#lbPw2").value = "";
+          $("#lbPw2").focus();
+          const fin = (v) => {
+            $("#lbNu").hidden = true;
+            $("#lbGo").hidden = false;
+            $("#lbNom").disabled = $("#lbPw").disabled = false;
+            si(v);
+          };
+          $("#lbNo").onclick = () => {
+            fin(false);
+            msg("");
+            $("#lbNom").focus();
+          };
+          $("#lbCrea").onclick = () => {
+            if ($("#lbPw2").value.trim() !== clave) {
+              msg("Las dos contrase\xF1as no son iguales.");
+              $("#lbPw2").select();
+              return;
+            }
+            msg("Creando tu cuenta\u2026");
+            fin(true);
+          };
+        });
         busy(true);
         msg("Conectando con el DM\u2026");
         try {
           idb = await idbOpen("vtt-jugador");
           await idbLoad();
           await clientStart(code);
+          cred.clave = cred.nuevo = null;
+          if (!rec) lsQuita(sesK(code));
+          guardaSesion(code, { nom: cred.nom, s: cred.s, i: cred.i, k: cred.k }, rec);
+          LS.set("vtt_jnom", cred.nom);
           el.remove();
           resolve("client");
         } catch (e) {
@@ -3186,10 +3769,19 @@ button:active:not(:disabled){transform:scale(.97)}
           } catch (er) {
           }
           peer = null;
+          if (e && e.type === "cuenta") {
+            if (e.c === "cambio" || mia && e.c === "clave") {
+              olvidaSesion(code);
+              pinta();
+            }
+            if (e.c !== "cancelado") msg({ clave: mia ? "Vuelve a escribir tu contrase\xF1a." : "Esa no es la contrase\xF1a de \xAB" + nom + "\xBB. Si nunca has entrado, alguien ya usa ese nombre: elige otro.", cambio: "Vuelve a escribir tu contrase\xF1a.", espera: "Demasiados intentos. Espera " + (e.seg || 60) + " segundos.", cerrado: "El DM no est\xE1 aceptando cuentas nuevas. P\xEDdele que las abra.", ocupado: "Alguien acaba de tomar ese nombre. Elige otro.", nombre: "Ese nombre no sirve. Escribe otro." }[e.c] || "No se pudo entrar.");
+            if (e.c === "clave" || e.c === "cambio") $("#lbPw").select();
+            return;
+          }
           msg(e && e.type === "peer-unavailable" ? "No encuentro esa mesa. Revisa el c\xF3digo y que el DM tenga su mesa abierta." : "No se pudo conectar (" + (e && (e.type || e.message) || "error") + "). Revisa el c\xF3digo, tu internet y que el DM est\xE9 dentro.");
         }
       };
-      if (urlCode && CODE_RE.test(urlCode) && q.get("auto") !== "0") setTimeout(() => {
+      if (ses0 && q.get("auto") !== "0") setTimeout(() => {
         if (!role && $("#lbGo")) $("#lbGo").click();
       }, 300);
     });
@@ -3197,7 +3789,7 @@ button:active:not(:disabled){transform:scale(.97)}
   function showHostInfo(code) {
     const link = location.protocol === "file:" ? null : location.origin + location.pathname + "?mesa=" + code;
     const b = document.createElement("div");
-    b.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);bottom:10px;z-index:9000;background:#211a13;border:1px solid #e0a04a;border-radius:10px;padding:8px 14px;color:#efe3cc;font:13px system-ui,sans-serif;max-width:92vw;box-shadow:0 4px 18px #000a";
+    b.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);bottom:10px;z-index:9;background:#211a13;border:1px solid #e0a04a;border-radius:10px;padding:8px 14px;color:#efe3cc;font:13px system-ui,sans-serif;max-width:92vw;box-shadow:0 4px 18px #000a";
     b.innerHTML = '\u{1F3B2} C\xF3digo de tu mesa: <code style="background:#14100c;padding:2px 6px;border-radius:4px;color:#ffd24a;user-select:all">' + code + "</code> " + (link ? '<button id="cpLink" style="margin-left:6px;background:#2b2218;border:1px solid #4a3c2a;border-radius:6px;color:#efe3cc;padding:3px 8px;cursor:pointer">Copiar enlace</button>' : "") + ' <button id="cpX" style="margin-left:4px;background:none;border:0;color:#a8987e;cursor:pointer">\u2715</button>';
     document.body.append(b);
     b.querySelector("#cpX").onclick = () => b.remove();
@@ -3215,7 +3807,7 @@ button:active:not(:disabled){transform:scale(.97)}
   }
   let ready = null;
   const ensure = () => ready || (ready = lobby());
-  window.claude = { async use(name) {
+  window.__mesaC = { async use(name) {
     await ensure();
     if (name === "db") return db;
     if (name === "room") return room;
@@ -3223,7 +3815,11 @@ button:active:not(:disabled){transform:scale(.97)}
     if (name === "assets") return assets;
     return null;
   } };
-  window.__p2p = { store, own, conns, get role() {
+  window.__p2p = { store, own, conns, get myId() {
+    return myId;
+  }, get hostConn() {
+    return hostConn;
+  }, get role() {
     return role;
   }, get peer() {
     return peer;
@@ -3240,6 +3836,7 @@ button:active:not(:disabled){transform:scale(.97)}
   <span class="sp"></span>
   <span id="net" class="chip">conectando…</span>
   <span id="who" class="chip"></span>
+  <button id="bTaller" style="display:none" title="Taller de mapas (solo DM)">🏗️ Taller</button>
   <button id="bSnd" class="ib" title="Sonido de los efectos (se oye más fuerte cuanto más cerca está tu cámara)">🔇</button>
   <button id="bLite" class="ib" title="Modo ligero"></button>
   <button id="bFit" class="ib" title="Ajustar el mapa a la pantalla">⤢</button>
@@ -3340,6 +3937,8 @@ button:active:not(:disabled){transform:scale(.97)}
             <div class="btns"><button id="pPatTest">🔊 Probar voz</button></div>
             <p class="hint" id="pPatInfo"></p>
           </div>
+          <label id="pJmW" hidden>🤏 Juego de manos (bono para abrir cerraduras) <input id="pJm" type="number" min="-5" max="20" step="1"></label>
+          <div id="pRotW" hidden><p class="hint">🧰 Tiene las herramientas rotas: no puede forzar cerraduras.</p><div class="btns"><button id="pRot2">Darle unas nuevas</button></div></div>
           <label id="pSvW" hidden>🥷 Valor de sigilo (si es mayor que la detección del enemigo, no te ve) <input id="pSv" type="number" min="0" max="99" step="1"></label>
           <div class="btns">
             <button id="pImg">🖼 Imagen…</button>
@@ -3422,11 +4021,13 @@ button:active:not(:disabled){transform:scale(.97)}
         <div class="btns">
           <button id="scNewMap">＋ Subir mapas (varios a la vez)</button>
           <button id="scNewBlank">＋ Mapa vacío</button>
+          <button id="scTaller" class="on">🏗️ Crear en el Taller</button>
         </div>
         <div id="scEdit" hidden>
           <h3>Mapa seleccionado</h3>
           <label>Nombre <input id="scName" type="text" maxlength="40"></label>
           <label>Carpeta <input id="scFolder" type="text" maxlength="30" list="foList" placeholder="Ej.: Capítulo 1, Mazmorras…"></label>
+          <div class="btns"><button id="scTEdit" class="on" hidden>🏗️ Editar en el Taller</button></div>
           <div class="btns"><button id="scGo">Ir a este mapa</button><button id="scChange">Cambiar imagen…</button><button id="scUp">▲ Subir en la lista</button><button id="scDown">▼ Bajar en la lista</button></div>
           <div class="btns"><button id="scFront">Traer al frente</button><button id="scBack">Enviar atrás</button><button id="scDup">Duplicar</button></div>
           <label class="chk"><input id="scHid" type="checkbox"> Oculto para los jugadores</label>
@@ -3464,6 +4065,10 @@ button:active:not(:disabled){transform:scale(.97)}
       <section id="t-table" hidden>
         <h3 id="peerH">Jugadores</h3>
         <div id="peerList"></div>
+        <div id="ctaBox" style="margin-top:12px" hidden>
+          <h3 id="ctaH">Cuentas de jugadores</h3>
+          <div id="ctaList"></div>
+        </div>
         <div id="patBox" hidden>
           <h3>Patrullas</h3>
           <label class="chk"><input id="patOn" type="checkbox"> 🚶 Los enemigos con ruta se mueven solos</label>
@@ -3521,6 +4126,8 @@ button:active:not(:disabled){transform:scale(.97)}
     <li><b>Sigilo (🥷, tecla Q):</b> el jugador (o el DM) activa el sigilo de un PJ y le pone un «valor de sigilo» (por defecto 10). Se ve semitransparente, y si su valor es mayor que el número de «Detección» del enemigo en patrulla, este no lo ve. Se rompe solo al atacar o lanzar un hechizo.</li>
     <li><b>Patrullas (DM, 🚶 tecla T):</b> elige un enemigo, pulsa «Trazar ruta» y haz clic en los puntos del recorrido (Enter o clic derecho para terminar, Retroceso quita el último punto). Se mueve solo en bucle o ida y vuelta y se frena cuando un PJ entra en su <i>rango de detención</i> (en casillas) y no logra esconderse con el sigilo; en ese momento se frena, queda <i>alertado</i> (no vuelve a patrullar hasta que pulses «🛑 Calmar») y dice a gritos la frase que le escribas (con una voz de fantasía a elegir —orco, trasgo, ogro, espectro, hechicero, dragón— si tienes el sonido 🔊 activado, y un globo de texto). Dos fichas no se quedan en la misma casilla mientras se mueven solas (se puede desactivar en la pestaña Mesa). Los demás enemigos que estén dentro del <i>radio del grito</i> —o que entren en él mientras el vigía siga alerta— lo oyen y van hacia allá rodeando los muros, moviéndose solo los pies que tengan por turno (30 por defecto); cuando quieras que avancen otro turno pulsa «📣 Mover alertados» (abajo, al centro); en la pestaña Mesa puedes pausar todas las patrullas.</li>
     <li><b>Muros limitantes, agua y terreno difícil (DM):</b> en la herramienta 🧱 Muros hay tres tipos nuevos. El <i>muro limitante</i> frena el paso de las fichas (enemigos incluidos) pero no tapa la luz ni la vista, así que sirve para encerrar zonas oscuras sin esconder el mapa; los voladores lo pasan. La <i>zona de agua</i> (cierra el contorno) deja a las fichas solo acuáticas dentro de ella; las demás la cruzan con la mitad de movimiento. El <i>terreno difícil</i> también da la mitad de movimiento. En el panel de cada ficha eliges si es 🦶 terrestre, 🌊 acuática y/o 🪽 voladora, y si el terreno difícil le afecta. Los jugadores no ven el agua ni el terreno difícil: solo les sale una alerta al entrar. Los enemigos buscan el camino más barato: rodean el lago por un puente si les sale mejor, cruzan el agua si es la única vía o compensa, y no terminan su turno a medias dentro del agua si pueden evitarlo. Todo se desactiva en la pestaña Mesa.</li>
+    <li><b>Objetos sueltos del Taller (DM):</b> los muebles, cofres y cosas de un mapa del Taller llegan como objetos aparte, bloqueados. Clic derecho (o mantén pulsado) sobre uno para desbloquearlo y arrastrarlo, o sobre el piso para desbloquearlos todos. Con «Dejar que los jugadores lo muevan», ellos también lo arrastran.</li>
+    <li><b>Cerraduras con puzle:</b> el DM hace clic derecho en una puerta o un cofre y elige «Ponerle cerradura con puzle». El jugador acerca su ficha y toca dos veces: tira 1d20 más su Juego de manos, y cuanto mejor le salga, más fácil es el puzle. Con un 1 se rompen sus herramientas hasta que el DM le dé otras.</li>
     <li><b>Copiar y pegar:</b> selecciona fichas, objetos o efectos y pulsa Ctrl+C (Ctrl+X corta); luego Ctrl+V los pega donde esté el cursor, o usa «Pegar aquí» en el menú del clic derecho. Los mapas no se copian: para eso está «Duplicar mapa». El DM también puede seleccionar, copiar y eliminar PJ en grupo (las copias quedan a cargo del DM).</li>
     <li><b>Clic derecho</b> (o mantener pulsado en el móvil) sobre una ficha, efecto, dibujo o mapa abre un menú con las acciones rápidas: cambiar imagen, ocultar a los jugadores, bloquear, duplicar, eliminar… Para mover la vista, arrastra con el clic derecho (el DM, en cambio, usa el clic derecho mantenido para <b>seleccionar varias fichas</b> con una caja, como en Windows; con Shift o Ctrl se suman a las ya seleccionadas).</li>
     <li><b>Oscuridad y luz (DM):</b> en <i>Mapas</i> activa «Mapa oscuro». Las antorchas, el fuego, la magia y cualquier ficha con «Emite luz» alumbran; los PJ con «Ve en la oscuridad» ven hasta su alcance. Con 🧱 <i>Muros</i> (tecla W) dibujas muros y puertas que frenan la luz y la vista (clic derecho sobre una puerta: abrir/cerrar). La niebla manual sigue aparte, para lo que tú decidas despejar.</li>
@@ -3535,9 +4142,10 @@ button:active:not(:disabled){transform:scale(.97)}
   </ul>
   <h2 style="margin-top:14px">Invitar a tus amigos</h2>
   <ol>
-    <li>Pulsa <b>Compartir</b> arriba en Claude.</li>
-    <li>Invítalos por correo con permiso de <b>Colaborador</b> (si solo son "Lector" no podrán mover fichas).</li>
-    <li>Ellos abren el enlace e inician sesión en Claude.</li>
+    <li>Abre tu mesa con tu código y la llave de DM, y pulsa <b>Copiar enlace</b> en el aviso de abajo.</li>
+    <li>Cada amigo abre el enlace, pone su nombre e inventa una contraseña. Eso crea su cuenta en tu mesa.</li>
+    <li>La próxima vez entra con el mismo nombre y contraseña, desde cualquier equipo, y tiene sus fichas y su biblioteca.</li>
+    <li>Si alguien olvida la suya, ponle otra en la pestaña <i>Mesa</i>, en «Cuentas de jugadores».</li>
   </ol>
   <p class="hint">Lo que ocultas (fichas, niebla) se oculta en pantalla; no es un secreto técnico entre amigos de confianza.</p>
   <div class="btns"><button id="helpOk" class="on">Entendido</button></div>
@@ -3547,6 +4155,176 @@ button:active:not(:disabled){transform:scale(.97)}
 <input type="file" id="fileMap" accept="image/*" hidden>
 <input type="file" id="fileScene" accept="image/*" multiple hidden>
 
+<script>
+/* Puzles de cerradura. Nivel 1 = muy fácil, 7 = casi imposible. */
+(function () {
+  "use strict";
+  const lim = (v, a, b) => Math.min(b, Math.max(a, v)), TAU = Math.PI * 2, az = (n) => Math.floor(Math.random() * n);
+  const NIV = ["", "Pan comido", "Fácil", "Algo fácil", "Normal", "Difícil", "Muy difícil", "Casi imposible"];
+  const TIPOS = { ganzua: "Ganzúa", anillos: "Anillos", mecanismo: "Mecanismo" };
+  const CSS = `#pzl{position:fixed;inset:0;z-index:9800;display:flex;align-items:center;justify-content:center;padding:10px;background:radial-gradient(circle at 50% 45%,#000a 0,#000e 75%);font:15px/1.4 system-ui,sans-serif;color:#efe3cc;touch-action:none;user-select:none;-webkit-user-select:none}
+#pzl .cj{width:min(520px,100%);max-height:100%;overflow:auto;background:linear-gradient(#2c241b,#1b1510);border:1px solid #6b5436;border-radius:14px;box-shadow:0 0 0 4px #120d09,0 18px 60px #000;padding:14px 16px 16px;text-align:center}
+#pzl h2{margin:0;font:600 21px Georgia,serif;color:#e8b05c}#pzl .ti{color:#b8a88c;font-size:14px;margin:3px 0 9px;min-height:20px}
+#pzl canvas{display:block;margin:0 auto;border-radius:10px;touch-action:none;cursor:pointer;box-shadow:inset 0 0 0 1px #000,0 0 0 2px #5a4630}
+#pzl .ay{color:#cbbb9e;font-size:14px;margin:10px 0 2px;min-height:21px}#pzl .qu{font-weight:600;min-height:22px;margin:2px 0 8px}#pzl .qu b{color:#ffd24a;font-size:17px}
+#pzl .bo{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}#pzl button{background:#33291e;border:1px solid #6b5436;border-radius:8px;color:#efe3cc;font:inherit;padding:10px 18px;min-height:44px;cursor:pointer}#pzl button.on{background:#e0a04a;border-color:#e0a04a;color:#1a1209;font-weight:600}
+#pzl .ech{width:auto;max-width:100%;display:grid;grid-template-columns:auto minmax(150px,240px);column-gap:16px;align-content:center;padding:12px 14px}#pzl .ech>*{grid-column:2}#pzl .ech>canvas{grid-column:1;grid-row:1/span 6;align-self:center}
+#pzl button:focus-visible,#pzl input:focus-visible{outline:2px solid #ffd24a;outline-offset:2px}#pzl input{width:90px;text-align:center;font:600 24px Georgia,serif;background:#14100c;color:#efe3cc;border:1px solid #6b5436;border-radius:8px;padding:8px}`;
+  let caja = null, vivo = 0, alSalir = null;
+  const el = (t, a = {}, ...k) => { const e = Object.assign(document.createElement(t), a); e.append(...k); return e };
+  function cierra(motivo) { vivo++; if (caja) caja.remove(); caja = null; const f = alSalir; alSalir = null; if (f) f(motivo) }
+  function marco(titulo) {
+    vivo++; if (caja) caja.remove(); if (!document.getElementById("pzlCss")) document.head.append(el("style", { id: "pzlCss", textContent: CSS }));
+    const c = el("div", { className: "cj" }), o = { c, h: el("h2", { textContent: titulo }), ti: el("p", { className: "ti" }), cv: el("canvas"), ay: el("p", { className: "ay" }), qu: el("p", { className: "qu" }), bo: el("div", { className: "bo" }), v: vivo };
+    c.setAttribute("role", "dialog"); c.setAttribute("aria-label", titulo); o.qu.setAttribute("role", "status"); o.ti.setAttribute("role", "status");
+    c.append(o.h, o.ti, o.cv, o.ay, o.qu, o.bo); caja = el("div", { id: "pzl" }, c); for (const n of ["pointerdown", "keydown", "keyup", "wheel", "contextmenu"]) caja.addEventListener(n, (e) => { e.stopPropagation(); if (n === "contextmenu") e.preventDefault() }); document.body.append(caja);
+    const ech = innerHeight < 480 && innerWidth > innerHeight; c.classList.toggle("ech", ech); const lado = Math.floor(ech ? Math.max(190, innerHeight - 56) : Math.min(486, innerWidth - 54, Math.max(210, innerHeight - 262))), k = Math.min(API.lite ? 1 : 2, devicePixelRatio || 1); o.L = lado; o.cv.width = o.cv.height = Math.round(lado * k); o.cv.style.width = o.cv.style.height = lado + "px"; o.k = o.cv.width / 100; o.g = o.cv.getContext("2d"); return o
+  }
+  const boton = (t, fn, on) => { const b = el("button", { type: "button", textContent: t, onclick: fn }); if (on) b.className = "on"; return b };
+  /* ---- materiales, en un lienzo de 100 x 100 ---- */
+  function placa(o) { // plancha de hierro cepillado con remaches
+    const c = document.createElement("canvas"); c.width = c.height = o.cv.width; const g = c.getContext("2d"); g.scale(o.k, o.k);
+    const q = g.createLinearGradient(0, 0, 100, 100); q.addColorStop(0, "#53504b"); q.addColorStop(.45, "#38352f"); q.addColorStop(.6, "#45413a"); q.addColorStop(1, "#25221e"); g.fillStyle = q; g.fillRect(0, 0, 100, 100);
+    for (let i = 0; i < 420; i++) { g.strokeStyle = i % 2 ? "rgba(255,240,215,.035)" : "rgba(0,0,0,.09)"; g.lineWidth = .1 + Math.random() * .25; const y = Math.random() * 100, x = Math.random() * 90 - 10; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 10 + Math.random() * 45, y + Math.random() * .6 - .3); g.stroke() }
+    for (let i = 0; i < 16; i++) { const x = Math.random() * 100, y = Math.random() * 100, r = 3 + Math.random() * 12, m = g.createRadialGradient(x, y, 0, x, y, r); m.addColorStop(0, "rgba(112,62,26,.16)"); m.addColorStop(1, "rgba(112,62,26,0)"); g.fillStyle = m; g.fillRect(x - r, y - r, r * 2, r * 2) }
+    g.strokeStyle = "rgba(0,0,0,.5)"; g.lineWidth = .7; g.strokeRect(2.2, 2.2, 95.6, 95.6); g.strokeStyle = "rgba(255,235,205,.13)"; g.strokeRect(2.8, 2.8, 95.6, 95.6);
+    for (const [x, y] of [[6, 6], [94, 6], [6, 94], [94, 94]]) bola(g, x, y, 2.1, "#b8ab96", "#3c352c"); return c
+  }
+  function bola(g, x, y, r, a, b) { g.fillStyle = "rgba(0,0,0,.45)"; g.beginPath(); g.arc(x + r * .18, y + r * .28, r * 1.12, 0, TAU); g.fill(); const q = g.createRadialGradient(x - r * .4, y - r * .45, r * .1, x, y, r); q.addColorStop(0, a); q.addColorStop(1, b); g.fillStyle = q; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill() }
+  function rr(g, x, y, w, h, r) { r = Math.min(r, w / 2, h / 2); g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath() }
+  const metal = (g, x0, x1, t) => { const q = g.createLinearGradient(x0, 0, x1, 0); (t === "oro" ? ["#5d3d12", "#e9bd63", "#ffe9ac", "#b57c28", "#4d300c"] : t === "acero" ? ["#3b3f43", "#aeb6bb", "#eef2f3", "#7d858a", "#2f3337"] : ["#241f1a", "#6b6257", "#8b8173", "#463f36", "#1b1713"]).forEach((c, i) => q.addColorStop([0, .28, .42, .74, 1][i], c)); return q };
+  function bucle(o, pinta) { let a = performance.now(); const f = (t) => { if (o.v !== vivo) return; const d = Math.min(.1, (t - a) / 1000); a = t; o.g.setTransform(o.k, 0, 0, o.k, 0, 0); pinta(o.g, d, t / 1000); requestAnimationFrame(f) }; requestAnimationFrame(f) }
+  const punto = (o, e) => { const r = o.cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 100, (e.clientY - r.top) / r.height * 100] };
+
+  /* ---- 1. ganzúa: sube cada perno y suéltalo en la línea ---- */
+  const G = { n: [0, 3, 3, 4, 5, 5, 6, 7], tol: [0, .13, .1, .082, .066, .05, .038, .03], ve: [0, .42, .52, .64, .8, .95, 1.12, 1.3], fa: [0, 7, 6, 5, 4, 3, 3, 2], cae: [0, 0, 0, 0, 1, 1, 2, 3] };
+  function ganzua(o, nv, fin) {
+    const n = G.n[nv], tol = G.tol[nv], ve = G.ve[nv], fondo = placa(o), S = 44, V = 23, an = Math.min(11, 74 / n * .72), X = (i) => 50 + (i - (n - 1) / 2) * 74 / n, pi = []; let act = 0, fallos = G.fa[nv], ap = null, tie = 0, chis = [], gx = X(0), acab = 0;
+    for (let i = 0; i < n; i++) pi.push({ t: .3 + Math.random() * .55, h: 0, ok: false, l: 8 + az(6) });
+    const dice = () => { o.qu.innerHTML = ""; o.qu.append("Fallos que te quedan: ", el("b", { textContent: fallos })) };
+    o.ay.textContent = "Mantén pulsado para subir el perno y suelta cuando la unión llegue a la línea."; dice();
+    const baja = (e) => { if (acab || ap) return; e.preventDefault(); ap = { t: e.timeStamp || performance.now() } };
+    const suelta = (e) => { if (!ap || acab) return; e.preventDefault(); const h = Math.min(1, ((e.timeStamp || performance.now()) - ap.t) / 1000 * ve); ap = null; juzga(h) };
+    function juzga(h) {
+      const p = pi[act]; p.h = h;
+      if (Math.abs(h - p.t) <= tol) { p.ok = true; p.h = p.t; p.br = 1; for (let i = 0; i < 12; i++) chis.push({ x: X(act), y: S, a: Math.random() * TAU, v: 8 + Math.random() * 22, t: .5 }); act++; if (act === n) { acab = 1; o.qu.textContent = "¡Abierta!"; setTimeout(() => fin(true), 950) } }
+      else { fallos--; tie = .35; for (let q = 0; q < G.cae[nv] && act > 0; q++) { act--; pi[act].ok = false } dice(); if (fallos <= 0) { acab = 2; o.qu.textContent = "La cerradura se trabó."; setTimeout(() => fin(false), 800) } }
+    }
+    o.cv.addEventListener("pointerdown", (e) => { try { o.cv.setPointerCapture(e.pointerId) } catch (x) {} baja(e) }); for (const q of ["pointerup", "pointercancel"]) o.cv.addEventListener(q, suelta);
+    const tec = (d) => (e) => { if (o.v !== vivo) return removeEventListener(e.type, d ? kd : ku, true); if (e.code !== "Space" || e.repeat || e.target.tagName === "BUTTON") return; e.preventDefault(); d ? baja(e) : suelta(e) }, kd = tec(1), ku = tec(0); addEventListener("keydown", kd, true); addEventListener("keyup", ku, true);
+    o.prueba = { pi, juzga: () => juzga(pi[act].t), mal: () => juzga(0), get act() { return act } };
+    bucle(o, (g, d, t) => {
+      if (ap && !acab) { const h = (performance.now() - ap.t) / 1000 * ve; pi[act].h = Math.min(1, h); if (h >= 1.02) { ap = null; juzga(1) } }
+      tie = Math.max(0, tie - d); g.save(); if (tie) g.translate(Math.sin(t * 90) * tie * 3, 0); g.drawImage(fondo, 0, 0, 100, 100);
+      // caja de latón y cilindro
+      g.fillStyle = "#0a0806"; rr(g, 8, 13, 84, 72, 4); g.fill(); let q = g.createLinearGradient(0, 13, 0, 44); q.addColorStop(0, "#8a5f22"); q.addColorStop(.35, "#c8933c"); q.addColorStop(1, "#7b541d"); g.fillStyle = q; rr(g, 9.4, 14.4, 81.2, 29, 3); g.fill();
+      q = g.createLinearGradient(0, 44, 0, 84); q.addColorStop(0, "#a87a2f"); q.addColorStop(.3, "#dfb055"); q.addColorStop(.62, "#a87630"); q.addColorStop(1, "#4e3411"); g.fillStyle = q; rr(g, 9.4, 44.6, 81.2, 39, 3); g.fill();
+      g.fillStyle = "rgba(10,7,4,.92)"; rr(g, 9.4, 68, 81.2, 11, 2); g.fill();
+      for (let i = 0; i < n; i++) {
+        const p = pi[i], x = X(i), a = i === act && !acab; if (!p.ok && !(a && ap)) p.h = Math.max(0, p.h - d * 5); const u = S + (p.t - p.h) * V, y0 = 16.5;
+        g.fillStyle = "#0b0806"; rr(g, x - an / 2 - .7, y0, an + 1.4, 52.5, 1.2); g.fill(); if (a) { g.fillStyle = "rgba(255,210,74,.1)"; rr(g, x - an / 2 - .7, y0, an + 1.4, 52.5, 1.2); g.fill() }
+        const hs = p.l, ys = u - hs; g.strokeStyle = "#cfd6d8"; g.lineWidth = .75; g.beginPath(); const vu = 7; for (let k = 0; k <= vu * 2; k++) g.lineTo(x + (k % 2 ? 1 : -1) * an * .36, y0 + .6 + (ys - y0 - .6) * k / (vu * 2)); g.stroke();
+        g.fillStyle = metal(g, x - an / 2, x + an / 2, "acero"); rr(g, x - an / 2, ys, an, hs - .35, 1); g.fill(); const hl = 68 + 4 - p.h * V * .0 - u; g.fillStyle = metal(g, x - an / 2, x + an / 2, "oro"); const fy = Math.min(75, u + V * p.t * .0 + (68 - S) + 4 - p.t * V + 0); g.beginPath(); g.moveTo(x - an / 2, u + .35); g.lineTo(x + an / 2, u + .35); g.lineTo(x + an / 2, fy - 3); g.quadraticCurveTo(x + an / 2, fy, x, fy + .8); g.quadraticCurveTo(x - an / 2, fy, x - an / 2, fy - 3); g.closePath(); g.fill();
+        g.strokeStyle = "#1a0f04"; g.lineWidth = .55; g.beginPath(); g.moveTo(x - an / 2, u); g.lineTo(x + an / 2, u); g.stroke();
+        if (p.ok) { p.br = Math.max(.35, (p.br || 0) - d * 1.6); g.fillStyle = `rgba(120,255,140,${p.br * .55})`; g.fillRect(x - an / 2 - .7, S - 1.1, an + 1.4, 2.2) }
+        if (a) { const cl = nv <= 4 && Math.abs(p.h - p.t) <= tol; g.fillStyle = cl ? "rgba(120,255,140,.4)" : "rgba(255,210,74,.2)"; g.fillRect(x - an / 2 - .7, S - tol * V, an + 1.4, tol * V * 2); gx += (x - gx) * Math.min(1, d * 14);
+          const py = fy + 1.4; g.strokeStyle = "#0008"; g.lineWidth = 2.4; g.lineCap = "round"; g.lineJoin = "round"; const tr = (b) => { g.beginPath(); g.moveTo(100, 78 + b); g.lineTo(gx + 6, 77.4 + b); g.quadraticCurveTo(gx + .5, 77.2 + b, gx, py + b); g.stroke() }; tr(.7); g.strokeStyle = "#dfe5e6"; g.lineWidth = 1.5; tr(0) }
+      }
+      g.strokeStyle = "rgba(255,226,140,.95)"; g.lineWidth = .45; g.setLineDash([1.6, 1.2]); g.beginPath(); g.moveTo(9.6, S); g.lineTo(90.4, S); g.stroke(); g.setLineDash([]);
+      for (const c of chis) { c.t -= d; c.x += Math.cos(c.a) * c.v * d; c.y += Math.sin(c.a) * c.v * d; g.fillStyle = `rgba(255,226,130,${Math.max(0, c.t * 2)})`; g.beginPath(); g.arc(c.x, c.y, .5, 0, TAU); g.fill() } chis = chis.filter((c) => c.t > 0);
+      if (acab) { g.fillStyle = acab === 1 ? "rgba(130,255,150,.13)" : "rgba(255,60,40,.16)"; g.fillRect(0, 0, 100, 100) } g.restore()
+    })
+  }
+
+  /* ---- 2. anillos: alinea todas las ranuras arriba ---- */
+  const A = { r: [0, 2, 3, 3, 4, 4, 5, 5], n: [0, 8, 8, 8, 8, 10, 10, 12], u: [0, 0, 0, 1, 2, 3, 4, 4], f: [0, 4, 3, 2.5, 2, 1.7, 1.4, 1.2], m: [0, 4, 3, 3, 2, 2, 1, 1] };
+  function anillos(o, nv, fin) {
+    const R = A.r[nv], N = A.n[nv], fondo = placa(o), an = [], r0 = 13, gr = (44 - r0) / R; let opt = 0, acab = 0, perno = 0, tie = 0, sob = -1;
+    const un = new Set(); while (un.size < Math.min(A.u[nv], R - 1)) un.add(az(R - 1));
+    for (let i = 0; i < R; i++) an.push({ p: 0, a: 0, l: un.has(i) ? (az(2) ? 1 : -1) : 0, br: 0, ru: Array.from({ length: N }, () => az(6)) });
+    const gira = (i, d) => { an[i].p += d; if (an[i].l) an[i + 1].p += d * an[i].l }; // el de adentro arrastra al de afuera
+    do { an.forEach((q) => q.p = 0); opt = 0; for (let i = 0; i < R; i++) { const k = 1 + az(N - 1); gira(i, k); opt += Math.min(k, N - k) } } while (an.filter((q) => (q.p % N + N) % N === 0).length > 0 && opt < 400 && Math.random() < .97);
+    an.forEach((q) => { q.p = (q.p % N + N) % N; q.a = q.p }); let que = Math.ceil(opt * A.f[nv]) + A.m[nv];
+    const dice = () => { o.qu.innerHTML = ""; o.qu.append("Giros que te quedan: ", el("b", { textContent: que })) }, bien = (q) => (q.p % N + N) % N === 0; dice();
+    o.ay.textContent = un.size ? "Toca el lado derecho o izquierdo de un anillo para girarlo. Los que tienen eslabón mueven al de afuera." : "Toca el lado derecho o izquierdo de un anillo para girarlo. Deja todas las ranuras arriba.";
+    const juega = (i, d) => { if (acab) return; gira(i, d); an[i].br = 1; if (an[i].l) an[i + 1].br = .7; que--; dice(); if (an.every(bien)) { acab = 1; o.qu.textContent = "¡Abierta!"; setTimeout(() => fin(true), 1300) } else if (que <= 0) { acab = 2; tie = .4; o.qu.textContent = "La cerradura se trabó."; setTimeout(() => fin(false), 900) } };
+    const cual = (x, y) => { const r = Math.hypot(x - 50, y - 50); return r < r0 || r > 46 ? -1 : Math.min(R - 1, Math.floor((r - r0) / gr)) };
+    o.cv.addEventListener("pointerdown", (e) => { const [x, y] = punto(o, e), i = cual(x, y); if (i >= 0) juega(i, x >= 50 ? 1 : -1) }); o.cv.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse") sob = cual(...punto(o, e)) });
+    o.prueba = { an, N, juega, opt, get que() { return que } };
+    const runa = (g, k, s) => { g.beginPath(); [[[0, -1, 0, 1], [0, -1, .7, -.3], [.7, -.3, 0, .2]], [[-.5, 1, 0, -1], [0, -1, .5, 1], [-.3, .3, .3, .3]], [[-.6, -1, .6, 1], [.6, -1, -.6, 1]], [[0, -1, 0, 1], [-.6, -.4, 0, -1], [.6, -.4, 0, -1]], [[-.5, -1, -.5, 1], [.5, -1, .5, 1], [-.5, -.3, .5, .3]], [[0, -1, .6, 0], [.6, 0, 0, 1], [0, 1, -.6, 0], [-.6, 0, 0, -1]]][k].forEach((l) => { g.moveTo(l[0] * s, l[1] * s); g.lineTo(l[2] * s, l[3] * s) }); g.stroke() };
+    bucle(o, (g, d, t) => {
+      tie = Math.max(0, tie - d); if (acab === 1) perno = Math.min(1, perno + d * 1.3); g.save(); if (tie) g.translate(Math.sin(t * 90) * tie * 3, 0); g.drawImage(fondo, 0, 0, 100, 100); g.fillStyle = "#0b0907"; g.beginPath(); g.arc(50, 50, 46, 0, TAU); g.fill();
+      for (let i = R - 1; i >= 0; i--) {
+        const q = an[i], ri = r0 + i * gr + .7, re = r0 + (i + 1) * gr - .5, rm = (ri + re) / 2, me = .5 * (re - ri), ok = bien(q); q.a += (q.p - q.a) * Math.min(1, d * 13); if (Math.abs(q.p - q.a) < .002) q.a = q.p; q.br = Math.max(0, q.br - d * 2); const an0 = q.a / N * TAU, ab = Math.min(.3, 4.2 / rm);
+        g.save(); g.translate(50, 50); g.rotate(an0 - Math.PI / 2); const c = g.createRadialGradient(0, 0, ri, 0, 0, re), pa = i % 2 ? ["#4b525a", "#b9c2c6", "#5d666c", "#2a2f34"] : ["#6b4715", "#e2b259", "#94662a", "#432b0b"]; pa.forEach((x, k) => c.addColorStop([0, .28, .72, 1][k], x)); g.fillStyle = c; g.beginPath(); g.arc(0, 0, re, ab, TAU - ab); g.arc(0, 0, ri, TAU - ab, ab, true); g.closePath(); g.fill(); g.strokeStyle = "rgba(0,0,0,.65)"; g.lineWidth = .35; g.stroke();
+        if (sob === i || q.br > 0) { g.fillStyle = `rgba(255,236,180,${Math.max(sob === i ? .13 : 0, q.br * .3)})`; g.fill() }
+        g.lineCap = "round"; for (let k = 1; k < N; k++) { g.save(); g.rotate(k / N * TAU); g.translate(rm, 0); g.rotate(Math.PI / 2); const s = Math.min(2, me * .5); g.lineWidth = .5; g.strokeStyle = "rgba(0,0,0,.6)"; runa(g, q.ru[k], s); g.translate(.15, .22); g.lineWidth = .22; g.strokeStyle = "rgba(255,240,205,.35)"; runa(g, q.ru[k], s); g.restore() }
+        g.fillStyle = ok ? "#8dff9c" : "#ffcf5a"; for (const s of [-1, 1]) { g.save(); g.rotate(s * (ab + .9 / rm)); g.beginPath(); g.arc(rm, 0, .55, 0, TAU); g.fill(); g.restore() } g.restore();
+        if (q.l) { g.save(); g.translate(50, 50); g.rotate(Math.PI / 4 + i * .55); g.translate(re + .1, 0); g.strokeStyle = "#0009"; g.lineWidth = 1.5; for (const [w, cl] of [[1.6, "#000"], [.8, "#ffe2a0"]]) { g.lineWidth = w; g.strokeStyle = cl; g.beginPath(); g.ellipse(-1.2, 0, 1.8, 1.05, 0, 0, TAU); g.ellipse(1.2, 0, 1.8, 1.05, 0, 0, TAU); g.stroke() } g.restore() }
+      }
+      // perno que baja por las ranuras hasta el centro
+      const b = perno * perno * (3 - 2 * perno), y1 = 6 + b * 33; g.fillStyle = "#0007"; rr(g, 48.6, 1.5, 4.4, y1, 1.5); g.fill(); g.fillStyle = metal(g, 47.7, 52.3, "acero"); rr(g, 47.7, 1, 4.6, y1, 1.5); g.fill();
+      bola(g, 50, 50, r0 - 1.2, "#d9b26a", "#46300f"); g.fillStyle = "#0a0705"; g.beginPath(); g.arc(50, 47.4, 2.5, 0, TAU); g.fill(); g.beginPath(); g.moveTo(49, 48.6); g.lineTo(51, 48.6); g.lineTo(52.1, 55); g.lineTo(47.9, 55); g.closePath(); g.fill(); if (b > .8) { g.fillStyle = `rgba(150,255,165,${(b - .8) * 2})`; g.beginPath(); g.arc(50, 50, r0 - 1.2, 0, TAU); g.fill() }
+      if (acab === 2) { g.fillStyle = "rgba(255,60,40,.16)"; g.fillRect(0, 0, 100, 100) } g.restore()
+    })
+  }
+
+  /* ---- 3. mecanismo: gira las placas y lleva la energía a la cerradura ---- */
+  const M = { g: [0, 3, 4, 4, 5, 5, 6, 7], re: [0, .15, .35, .7, .9, 1, 1, 1], f: [0, 4, 3, 2.4, 2, 1.7, 1.45, 1.25] }, DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];
+  function mecanismo(o, nv, fin) {
+    const n = M.g[nv], fondo = placa(o), t0 = 84 / n, ox = 8, oy = 8, T = []; let que, acab = 0, tie = 0, luz = new Map(), fl = 0, sob = -1;
+    const fE = az(n), fS = az(n); let cam; // camino que serpentea de la izquierda a la derecha
+    for (let v = 0; v < 400; v++) { const us = new Set([fE * n]), p = [fE * n]; let k = fE * n, ok = false; for (let z = 0; z < n * n; z++) { if (k === fS * n + n - 1 && (p.length >= n + Math.min(n, nv) || v > 200)) { ok = true; break } const x = k % n, y = k / n | 0, op = [0, 1, 2, 3].filter((d) => { const X = x + DX[d], Y = y + DY[d]; return X >= 0 && Y >= 0 && X < n && Y < n && !us.has(Y * n + X) }); if (!op.length) break; const d = op[az(op.length)]; k = (y + DY[d]) * n + x + DX[d]; us.add(k); p.push(k) } if (ok) { cam = p; break } }
+    if (!cam) { cam = []; for (let x = 0; x < n; x++) cam.push(fE * n + x); const d = Math.sign(fS - fE); for (let y = fE; y !== fS;) { y += d; cam.push(y * n + n - 1) } }
+    const gi = (m, r) => { for (let i = 0; i < r; i++) m = m << 1 & 15 | m >> 3; return m }; for (let k = 0; k < n * n; k++) T.push({ m: 0, r: 0, a: 0 });
+    cam.forEach((k, i) => { let m = 0; const ab = (j) => { const e = j - k; m |= e === 1 ? 2 : e === -1 ? 8 : e === n ? 4 : 1 }; i ? ab(cam[i - 1]) : m |= 8; i < cam.length - 1 ? ab(cam[i + 1]) : m |= 2; T[k].m = m });
+    let nec = 0; for (const q of T) { const ca = q.m; if (!ca) { if (Math.random() < M.re[nv]) q.m = [5, 3, 3, 7, 5][az(5)]; else continue } const s = 1 + az(3); let r = s; if (gi(q.m, s) === q.m) r = 1; q.m = gi(q.m, r); if (ca) { let c = 0, m = q.m; while (m !== ca) { m = gi(m, 1); c++ } nec += c } }
+    que = Math.ceil(nec * M.f[nv]) + 3; const dice = () => { o.qu.innerHTML = ""; o.qu.append("Giros que te quedan: ", el("b", { textContent: que })) };
+    const corre = () => { luz = new Map(); if (!(T[fE * n].m & 8)) return false; const c = [[fE * n, 0]]; luz.set(fE * n, 0); while (c.length) { const [k, d] = c.shift(), x = k % n, y = k / n | 0; for (let q = 0; q < 4; q++) if (T[k].m >> q & 1) { const X = x + DX[q], Y = y + DY[q], j = Y * n + X; if (X < 0 || Y < 0 || X >= n || Y >= n || luz.has(j) || !(T[j].m >> (q + 2) % 4 & 1)) continue; luz.set(j, d + 1); c.push([j, d + 1]) } } const f = fS * n + n - 1; return luz.has(f) && !!(T[f].m & 2) };
+    corre(); dice(); o.ay.textContent = "Toca las placas para girarlas y lleva la luz hasta el candado de la derecha.";
+    const juega = (k) => { if (acab || !T[k].m) return; T[k].m = gi(T[k].m, 1); T[k].r++; que--; dice(); if (corre()) { acab = 1; fl = 0; o.qu.textContent = "¡Abierta!"; setTimeout(() => fin(true), 1300) } else if (que <= 0) { acab = 2; tie = .4; o.qu.textContent = "La cerradura se trabó."; setTimeout(() => fin(false), 900) } };
+    const cual = (x, y) => { const i = Math.floor((x - ox) / t0), j = Math.floor((y - oy) / t0); return i < 0 || j < 0 || i >= n || j >= n ? -1 : j * n + i };
+    o.cv.addEventListener("pointerdown", (e) => { const k = cual(...punto(o, e)); if (k >= 0) juega(k) }); o.cv.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse") sob = cual(...punto(o, e)) }); o.prueba = { T, cam, juega, nec, n, fE, fS, get que() { return que }, gi, corre };
+    bucle(o, (g, d, t) => {
+      tie = Math.max(0, tie - d); fl += d; g.save(); if (tie) g.translate(Math.sin(t * 90) * tie * 3, 0); g.drawImage(fondo, 0, 0, 100, 100); g.fillStyle = "#0a0806"; rr(g, ox - 1.5, oy - 1.5, 87, 87, 2); g.fill(); const pu = .8 + .2 * Math.sin(t * 5);
+      const caño = (m, c, w) => { g.strokeStyle = c; g.lineWidth = w; g.lineCap = "round"; g.lineJoin = "round"; g.beginPath(); for (let q = 0; q < 4; q++) if (m >> q & 1) { g.moveTo(0, 0); g.lineTo(DX[q] * t0 * .47, DY[q] * t0 * .47) } g.stroke() };
+      for (let k = 0; k < n * n; k++) { const q = T[k], x = ox + (k % n + .5) * t0, y = oy + ((k / n | 0) + .5) * t0; q.a += (q.r - q.a) * Math.min(1, d * 14); if (Math.abs(q.r - q.a) < .003) q.a = q.r; const s = t0 * .47; g.save(); g.translate(x, y); g.rotate((q.a - q.r) * Math.PI / 2);
+        const c = g.createLinearGradient(-s, -s, s, s); (q.m ? ["#6f675b", "#4b453c", "#322d26"] : ["#3a352e", "#2f2b25", "#24201b"]).forEach((z, i) => c.addColorStop(i / 2, z)); g.fillStyle = c; rr(g, -s, -s, s * 2, s * 2, t0 * .08); g.fill(); g.strokeStyle = "rgba(255,240,210,.16)"; g.lineWidth = .3; g.stroke(); if (k === sob && q.m) { g.fillStyle = "rgba(255,235,180,.1)"; g.fill() }
+        if (q.m) { const li = luz.has(k); caño(q.m, "#0c0906", t0 * .27); caño(q.m, li ? "#7a4a10" : "#5b3f18", t0 * .2); caño(q.m, li ? `rgba(255,${acab === 1 ? 255 : 190},${acab === 1 ? 170 : 70},${pu})` : "#8a6a35", t0 * (li ? .13 : .1)); if (li) caño(q.m, `rgba(255,248,215,${pu})`, t0 * .05); bola(g, 0, 0, t0 * .12, li ? "#fff2c0" : "#d1a862", li ? "#e09a2c" : "#533812") } g.restore() }
+      const ye = oy + (fE + .5) * t0, ys = oy + (fS + .5) * t0; bola(g, 4.2, ye, 3, "#fff3c4", "#e0912a"); g.fillStyle = metal(g, 92, 99, "oro"); rr(g, 92.6, ys - 3, 6, 6, 1); g.fill(); g.strokeStyle = "#dfe3e4"; g.lineWidth = 1.1; g.beginPath(); const su = acab === 1 ? Math.min(1.8, fl * 3) : 0; g.arc(95.6, ys - 3.2 - su, 1.9, Math.PI, 0); g.stroke(); g.fillStyle = acab === 1 ? "#8dff9c" : "#1a0f04"; g.beginPath(); g.arc(95.6, ys, .95, 0, TAU); g.fill();
+      if (acab === 2) { g.fillStyle = "rgba(255,60,40,.16)"; g.fillRect(0, 0, 100, 100) } g.restore()
+    })
+  }
+
+  /* ---- el dado y las herramientas ---- */
+  function dado(o, val, luego) {
+    const fondo = placa(o); let n = 1 + az(20), ca = 0, t0 = 0, listo = false; const du = API.rapido ? .05 : 1.15;
+    bucle(o, (g, d) => { t0 += d; ca -= d; const p = Math.min(1, t0 / du); if (p < 1 && ca <= 0) { n = 1 + az(20); ca = .05 + p * .12 } if (p >= 1) n = val;
+      g.drawImage(fondo, 0, 0, 100, 100); g.save(); g.translate(50, 50 - Math.abs(Math.sin(p * 9)) * (1 - p) * 16); g.rotate((1 - p) * (1 - p) * 9); const R = 32, P = [], c = val === 20 ? ["#f3cf72", "#a8741d", "#5b3a0a"] : val === 1 ? ["#c8483a", "#7c1f17", "#3e0c08"] : ["#7a4fb0", "#472a75", "#21113c"], co = p < 1 ? ["#7a4fb0", "#472a75", "#21113c"] : c; for (let i = 0; i < 6; i++) P.push([Math.sin(i * TAU / 6) * R, -Math.cos(i * TAU / 6) * R]); const I = [0, 1, 2].map((i) => [Math.sin(i * TAU / 3) * R * .62, -Math.cos(i * TAU / 3) * R * .62]);
+      g.shadowColor = "rgba(0,0,0,.7)"; g.shadowBlur = 5 * o.k; g.shadowOffsetY = 2 * o.k; const tri = (a, b, e, f) => { g.fillStyle = f; g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.lineTo(...e); g.closePath(); g.fill(); g.shadowColor = "transparent"; g.strokeStyle = "rgba(255,245,220,.28)"; g.lineWidth = .4; g.stroke() }; g.fillStyle = co[1]; g.beginPath(); P.forEach((q, i) => g[i ? "lineTo" : "moveTo"](...q)); g.closePath(); g.fill();
+      tri(P[0], P[1], I[0], co[1]); tri(P[5], P[0], I[0], co[1]); tri(P[1], I[1], I[0], co[1]); tri(P[5], I[2], I[0], co[1]); tri(P[1], P[2], I[1], co[2]); tri(P[2], P[3], I[1], co[2]); tri(P[3], P[4], I[2], co[2]); tri(P[4], P[5], I[2], co[2]); tri(P[3], I[1], I[2], co[2]); tri(I[0], I[1], I[2], co[0]);
+      g.fillStyle = "#fff8e8"; g.font = "700 17px Georgia,serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(n, 0, 1.4); g.restore(); if (p >= 1 && !listo) { listo = true; setTimeout(() => { if (o.v === vivo) luego() }, API.rapido ? 30 : 750) } })
+  }
+  function dibRotas(o) { const fondo = placa(o); let t0 = 0; bucle(o, (g, d) => { t0 += d; const a = Math.min(1, t0 * 2.2); g.drawImage(fondo, 0, 0, 100, 100); for (const [y, inc, q] of [[34, -.12, 0], [52, .08, 1], [70, -.03, 2]]) for (const l of [-1, 1]) { g.save(); g.translate(50 + l * a * 5, y + l * a * (q === 1 ? 3 : -2)); g.rotate(inc + l * a * .16); for (const [c, w, b] of [["rgba(0,0,0,.6)", 3.6, 1], [q === 1 ? "#cf9a42" : "#c9d1d4", 2.6, 0], ["rgba(255,255,255,.55)", .7, -.7]]) { g.strokeStyle = c; g.lineWidth = w; g.lineCap = "butt"; g.lineJoin = "round"; g.beginPath(); if (l < 0) { g.moveTo(-32, b); g.lineTo(-3, b); g.lineTo(-1.5, b - 1); g.lineTo(0, b + .8) } else { g.moveTo(0, b - .8); g.lineTo(1.2, b + 1); g.lineTo(2.6, b); g.lineTo(26, b); q === 0 ? g.quadraticCurveTo(31, b, 31, b - 5) : q === 1 ? (g.lineTo(28, b - 3), g.lineTo(30, b), g.lineTo(32, b - 3)) : g.lineTo(31, b + 3) } g.stroke() } g.restore() } }) }
+
+  const API = {
+    NIV, TIPOS, lite: false, rapido: false, cierra, get abierto() { return !!caja },
+    /* pregunta el bono una sola vez */
+    bono(quien) { return new Promise((si) => { const o = marco("Juego de manos"); alSalir = () => si(null); o.cv.remove(); o.ti.textContent = "¿Cuál es el bono de Juego de manos de " + quien + "?"; const i = el("input", { type: "number", value: 0, min: -5, max: 20, ariaLabel: "Bono de Juego de manos" }); o.ay.append(i); o.qu.textContent = "Se guarda en su ficha."; const ok = () => { alSalir = null; const v = lim(Math.round(+i.value || 0), -5, 20); cierra(); si(v) }; i.onkeydown = (e) => { if (e.key === "Enter") ok() }; o.bo.append(boton("Listo", ok, 1), boton("Ahora no", () => cierra())); i.focus(); i.select() }) },
+    espera(titulo) { const o = marco(titulo); alSalir = null; o.cv.remove(); o.ti.textContent = "Sacando las herramientas…"; o.bo.append(boton("Dejarlo", () => cierra())) },
+    aviso(titulo, t) { const o = marco(titulo); alSalir = null; o.cv.remove(); o.ti.textContent = t; const b = boton("Cerrar", () => cierra(), 1); o.bo.append(b); b.focus() },
+    rotas(titulo, d) { const o = marco(titulo); alSalir = null; dado(o, 1, () => { o.v = ++vivo; dibRotas(o); o.ti.textContent = "Sacaste 1."; o.ay.textContent = "¡Se rompieron tus herramientas!"; o.qu.textContent = "Pídele unas nuevas al DM."; const b = boton("Cerrar", () => cierra(), 1); o.bo.append(b); b.focus() }) },
+    /* q: {titulo, tipo, nivel, dado, bono, prueba}; acaba(true|false) al resolver o trabarse; otra() vuelve a tirar */
+    abre(q) {
+      const o = marco(q.titulo), nv = lim(q.nivel | 0, 1, 7), sg = (b) => (b < 0 ? " − " : " + ") + Math.abs(b); let hecho = false; alSalir = () => { if (!hecho && q.acaba) q.acaba(false, true) };
+      const juego = () => { const v = ++vivo; o.v = v; const viejo = o.cv, c = viejo.cloneNode(); viejo.replaceWith(c); o.cv = c; o.g = c.getContext("2d"); o.ti.textContent = (q.dado ? `Juego de manos: ${q.dado}${sg(q.bono || 0)} = ${q.dado + (q.bono || 0)}. ` : "") + "Cerradura: " + NIV[nv].toLowerCase() + ".";
+        ({ ganzua, anillos, mecanismo }[q.tipo] || ganzua)(o, nv, (ok) => { if (o.v !== vivo) return; hecho = true; alSalir = null; if (q.acaba) q.acaba(ok, false); if (ok) return void cierra(); o.bo.replaceChildren(...(q.otra ? [boton("Volver a intentar", () => { cierra(); q.otra() }, 1)] : []), boton("Dejarlo", () => cierra())) }); API._o = o };
+      o.bo.append(boton("Dejarlo", () => cierra())); if (q.dado) { o.ti.textContent = "Tirando Juego de manos…"; dado(o, q.dado, juego) } else juego()
+    }
+  };
+  window.Puzles = API
+})();
+</script>
 <script>
 "use strict";
 const $ = (s) => document.querySelector(s);
@@ -3663,7 +4441,7 @@ function fail(e) {
   console.warn("db", e);
   toast(c === "invalid_argument" ? "No tienes permiso para guardar eso (\xBFeres Colaborador?)" : c === "quota_exceeded" ? "Base de datos llena: borra algo" : "No se pudo guardar (" + c + ")", 3500);
 }
-const TW = /* @__PURE__ */ new Map(), LR = {};
+const TW = /* @__PURE__ */ new Map(), LR = {}, G0 = /* @__PURE__ */ new Map();
 let twT = 0;
 function stepTW(ts) {
   const dt = Math.min(100, Math.max(1, ts - twT));
@@ -3690,7 +4468,7 @@ function stepTW(ts) {
 }
 function kidsOf(k) {
   const r = [];
-  for (const col of ["pcs", "npcs"]) for (const [id, d] of S[col]) if (d.anc === k) r.push({ k: col + "/" + id, col, id, d });
+  for (const col of ["pcs", "npcs"]) for (const [id, d] of S[col]) if (d.anc === k || d.enc === k) r.push({ k: col + "/" + id, col, id, d });
   return r;
 }
 function followKids(k, dx, dy, depth) {
@@ -3698,7 +4476,7 @@ function followKids(k, dx, dy, depth) {
   for (const kd of kidsOf(k)) {
     if (dragSet && dragSet.has(kd.k)) continue;
     if (kd.col === "npcs" && !isDM()) continue;
-    const ox = num(kd.d.x, 0), oy = num(kd.d.y, 0), tx = Math.round(ox + dx), ty = Math.round(oy + dy);
+    const ox = num(kd.d.x, 0), oy = num(kd.d.y, 0), w0 = TW.get(kd.k), tx = Math.round((w0 ? w0.tx : ox) + dx), ty = Math.round((w0 ? w0.ty : oy) + dy);
     save(kd.col, kd.id, { x: tx, y: ty }, { depth });
     kd.d.x = ox;
     kd.d.y = oy;
@@ -3764,7 +4542,7 @@ function drawAnchors(c, z) {
 }
 function wallsBlock(col, d) {
   if (!S.walls.size || ST().wallsFree || S.noclip) return false;
-  return col === "pcs" || col === "npcs" && d.kind === "npc";
+  return col === "pcs" || col === "npcs" && (d.kind === "npc" || !!d.mv && !isDM());
 }
 function wallStop(ox, oy, nx, ny, partial) {
   const rx = nx - ox, ry = ny - oy;
@@ -3859,6 +4637,16 @@ function save(col, id, patch, opt) {
     if (c1) zoneAlert(c1, num(c1.x, 0), num(c1.y, 0), num("x" in patch ? patch.x : c1.x, 0), num("y" in patch ? patch.y : c1.y, 0));
   }
   if (TW.size && ("x" in patch || "y" in patch)) TW.delete(col + "/" + id);
+  if (col === "npcs" && isDM() && ("x" in patch || "y" in patch) && S.npcs.has(id)) {
+    const o0 = S.npcs.get(id);
+    if (o0.mp) {
+      const mm = mapAt(num(patch.x, o0.x), num(patch.y, o0.y));
+      if (mm && mm.id !== o0.mp && !G0.has(o0.mp)) patch = { ...patch, mp: mm.id };
+    }
+    if (o0.cq) S._ov = (S._ov || 0) + 1;
+  } else if (col === "npcs" && (patch.cq || S.npcs.has(id) && S.npcs.get(id).cq)) S._ov = (S._ov || 0) + 1;
+  if (col === "scenes" && isDM() && S.scenes.has(id) && !G0.has(id) && ["x", "y", "ms", "rot"].some((k2) => k2 in patch && patch[k2] !== S.scenes.get(id)[k2])) G0.set(id, { ...S.scenes.get(id) });
+  if (col === "scenes" && isDM() && S.scenes.has(id) && ["x", "y", "ms", "rot", "mw", "mh"].some((k2) => k2 in patch)) murosSiguen(id);
   if (col === "walls") S._wv = (S._wv || 0) + 1;
   opt = opt || {};
   const m = S[col];
@@ -3959,6 +4747,7 @@ async function dbDelete(k) {
 }
 function del(col, id) {
   if (col === "walls") S._wv = (S._wv || 0) + 1;
+  if (col === "npcs") S._ov = (S._ov || 0) + 1;
   if (col === "scenes") MAC.clear();
   const k = col + "/" + id;
   TW.delete(k);
@@ -3974,6 +4763,7 @@ function ingest(col, snap) {
   for (const c of snap.docChanges()) {
     const id = c.doc.id, k = col + "/" + id;
     if (col === "walls") S._wv = (S._wv || 0) + 1;
+    if (col === "npcs" && (c.type === "removed" || c.doc.data().cq)) S._ov = (S._ov || 0) + 1;
     if (c.type === "removed") {
       S[col].delete(id);
       ch = true;
@@ -3983,7 +4773,7 @@ function ingest(col, snap) {
     const nd = { ...c.doc.data() }, old = S[col].get(id);
     if (old && c.type === "modified" && (col === "pcs" || col === "npcs") && typeof nd.x === "number" && typeof old.x === "number") {
       if (nd.x !== old.x || nd.y !== old.y) {
-        if (isDM() && col === "pcs" && nd.own !== S.me.id) {
+        if (isDM() && (col === "pcs" && nd.own !== S.me.id || window.__mueble === k)) {
           const w0 = TW.get(k), px = w0 ? w0.tx : old.x, py = w0 ? w0.ty : old.y;
           followKids(k, nd.x - px, nd.y - py, 1);
         }
@@ -5292,6 +6082,14 @@ function collectLights() {
     if (p.att && p.att.d.hid) continue;
     lights.push({ x: p.x, y: p.y, r });
   }
+  for (const [, m] of S.scenes) {
+    if (!m.dark || !Array.isArray(m.lz)) continue;
+    const q = mapRect(m);
+    for (const l of m.lz) {
+      const p = fromLocal(m, num(l[0], 0) * q.w, num(l[1], 0) * q.h);
+      lights.push({ x: p.x, y: p.y, r: num(l[2], 0) });
+    }
+  }
   for (const [, d] of S.npcs) {
     const r = num(d.lt, 0);
     if (r > 0 && !d.hid) lights.push({ x: num(d.x, 0), y: num(d.y, 0), r });
@@ -5340,7 +6138,9 @@ function updateDark(id, m, LT) {
   if (sig2 === e.sig) return;
   e.sig = sig2;
   const { sl, ss } = wallLists(m, r, 400);
-  const lx = e.lx;
+  const lx = e.lx, sigL = JSON.stringify([r.w, r.h, m.x, m.y, m.rot, gs, S._wv, lights]), otra = sigL !== e.sigL;
+  e.sigL = sigL;
+  if (otra) {
   lx.setTransform(1, 0, 0, 1, 0, 0);
   lx.globalCompositeOperation = "source-over";
   lx.clearRect(0, 0, W, H);
@@ -5359,6 +6159,7 @@ function updateDark(id, m, LT) {
     lx.fillStyle = g;
     lx.fillRect(x - R, y - R, R * 2, R * 2);
     lx.restore();
+  }
   }
   const vx = e.vx;
   vx.setTransform(1, 0, 0, 1, 0, 0);
@@ -5419,7 +6220,7 @@ function seenAt(x, y) {
   const l = toLocal(m.s, x, y), px = clamp(Math.floor(l.x / e.fk), 0, e.W - 1), py = clamp(Math.floor(l.y / e.fk), 0, e.H - 1);
   return e.vdata[(py * e.W + px) * 4 + 3] > 70;
 }
-const WSK = { v: -1, real: [], limit: [], water: [], rough: [], waterSegs: [] };
+const WSK = { v: -1, real: [], limit: [], water: [], rough: [], waterSegs: [], puentes: [] };
 function polyOf(p) {
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
   for (const q of p) {
@@ -5431,7 +6232,7 @@ function polyOf(p) {
   return { pts: p, x0, y0, x1, y1 };
 }
 function wsk() {
-  const v = S._wv || 0;
+  const v = (S._wv || 0) + "|" + (S._ov || 0);
   if (WSK.v === v) return WSK;
   WSK.v = v;
   WSK.real = [];
@@ -5439,13 +6240,16 @@ function wsk() {
   WSK.water = [];
   WSK.rough = [];
   WSK.waterSegs = [];
+  WSK.puentes = [];
   for (const [, w] of S.walls) {
     const k = w.k || "wall", p = Array.isArray(w.pts) ? w.pts.map((q) => [num(q[0], 0), num(q[1], 0)]) : [];
     if (p.length < 2) continue;
     const sg = [];
     for (let i = 0; i + 1 < p.length; i++) sg.push([p[i][0], p[i][1], p[i + 1][0], p[i + 1][1]]);
     if (k === "limit") WSK.limit.push(...sg);
-    else if (k === "water") {
+    else if (k === "water" && w.br) {
+      if (p.length >= 3) WSK.puentes.push(polyOf(p));
+    } else if (k === "water") {
       WSK.waterSegs.push(...sg);
       if (p.length >= 3) {
         const pl = polyOf(p);
@@ -5463,6 +6267,22 @@ function wsk() {
       if (w.lm) WSK.limit.push(...sg);
     }
   }
+  const dif = [];
+  for (const [i, d] of S.npcs) {
+    if (!d.cq || !Array.isArray(d.pol) || d.pol.length < 3) continue;
+    const tw = TW.get("npcs/" + i), x = tw ? tw.tx : num(d.x, 0), y = tw ? tw.ty : num(d.y, 0), a = num(d.rot, 0) * Math.PI / 180, co = Math.cos(a), si = Math.sin(a), w = num(d.w, 70), h = num(d.h, 70);
+    const p = d.pol.map((q) => {
+      const u = num(q[0], 0) * w, v2 = num(q[1], 0) * h;
+      return [x + u * co - v2 * si, y + u * si + v2 * co];
+    });
+    p.push(p[0]);
+    if (d.cq === "limit") for (let j = 0; j + 1 < p.length; j++) WSK.limit.push([p[j][0], p[j][1], p[j + 1][0], p[j + 1][1]]);
+    else dif.push(polyOf(p));
+  }
+  if (dif.length) {
+    WSK.rough.push({ pts: [], x0: 1, x1: 0, y0: 1, y1: 0 });
+    WSK.rough.ob = dif;
+  }
   return WSK;
 }
 function inPoly(pl, x, y) {
@@ -5475,6 +6295,9 @@ function inPoly(pl, x, y) {
   return ins;
 }
 const inZone = (list, x, y) => {
+  if (list.ob) {
+    for (const pl of list.ob) if (inPoly(pl, x, y)) return true;
+  }
   let r = false;
   for (const pl of list) if (inPoly(pl, x, y)) {
     if (pl.h) return false;
@@ -5538,6 +6361,7 @@ function terrainMul(d, x, y) {
   if (ST().limFree || d.td === "none" || d.kind === "obj") return 1;
   const mo = moOf(d), W = wsk();
   if (mo.v && d.td !== "all") return 1;
+  if (W.puentes.length && inZone(W.puentes, x, y)) return 1;
   if (W.rough.length && inZone(W.rough, x, y)) return 0.5;
   if (!mo.a && W.water.length && inZone(W.water, x, y)) return 0.5;
   return 1;
@@ -5557,6 +6381,7 @@ function zoneKind(d, x, y) {
   if (ST().limFree || d.td === "none" || d.kind === "obj") return null;
   const mo = moOf(d), W = wsk();
   if (mo.v && d.td !== "all") return null;
+  if (W.puentes.length && inZone(W.puentes, x, y)) return null;
   if (W.water.length && inZone(W.water, x, y)) return mo.a ? null : "water";
   if (W.rough.length && inZone(W.rough, x, y)) return "rough";
   return null;
@@ -6244,6 +7069,7 @@ function canSee(it) {
   if (it.col === "npcs") {
     const m = mapAt(d.x, d.y);
     if (m && m.s.hid) return false;
+    if (d.mp && d.kind === "obj") return true;
   }
   if (it.col === "npcs" && (covered(d.x, d.y) || !seenAt(d.x, d.y))) return false;
   return true;
@@ -6259,6 +7085,10 @@ function drawTok(c, it, t, z) {
   c.translate(num(d.x, 0), num(d.y, 0));
   c.rotate(num(d.rot, 0) * Math.PI / 180);
   if (hidDM || d.sg) c.globalAlpha = 0.45;
+  else if (d.mp && dmView()) {
+    const m0 = S.scenes.get(d.mp);
+    if (m0 && m0.hid) c.globalAlpha = 0.6;
+  }
   const im = tokImg(d);
   if (d.shp === "free") {
     if (im) c.drawImage(im, -w / 2, -h / 2, w, h);
@@ -6653,7 +7483,10 @@ function render(t) {
       label(c, (m.s.hid ? "\u{1F648} " : "") + (m.s.lk ? "\u{1F512} " : "") + (m.s.nm || "Mapa"), p.x, p.y, z);
     }
   }
-  for (const it of L.bg) if (inV(it.d.x, it.d.y, Math.max(num(it.d.w, gs), num(it.d.h, gs))) && canSee(it)) drawTok(c, it, t, z);
+  for (const it0 of L.bg) {
+    const it = G0.size && it0.d.mp && G0.has(it0.d.mp) ? { ...it0, d: conMapa(it0.d) } : it0;
+    if (inV(it.d.x, it.d.y, Math.max(num(it.d.w, gs), num(it.d.h, gs))) && canSee(it)) drawTok(c, it, t, z);
+  }
   drawZones(c, z);
   for (const it of L.draw) {
     const o = dOrigin(it.d);
@@ -6709,6 +7542,7 @@ function render(t) {
     c.restore();
   }
   drawWalls(c, z);
+  drawCerr(c, z);
   drawBump(c, z, performance.now());
   drawPatrols(c, z);
   drawAlerts(c, z);
@@ -7080,11 +7914,11 @@ function pxy(e) {
   return { x: e.clientX - r.left, y: e.clientY - r.top };
 }
 function hitTok(wx, wy) {
-  const lists = isDM() ? [L.toks, L.bg] : [L.toks];
+  const lists = [L.toks, L.bg];
   for (const list of lists) {
     for (let i = list.length - 1; i >= 0; i--) {
       const it = list[i];
-      if (list === L.bg && it.d.lk) continue;
+      if (list === L.bg && (it.d.lk || !isDM() && !loMueve(it))) continue;
       if (!(it.col === "pcs" || canSee(it))) continue;
       const d = it.d, a = -num(d.rot, 0) * Math.PI / 180, dx = wx - d.x, dy = wy - d.y;
       const lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
@@ -7297,6 +8131,11 @@ cv.addEventListener("pointerdown", (e) => {
         select(hit.k, true);
         return;
       }
+      if (!isDM() && loMueve(hit)) {
+        act = { type: "drag", k: hit.k, ox: hit.d.x - w.x, oy: hit.d.y - w.y, x0: num(hit.d.x, 0), y0: num(hit.d.y, 0), moved: false };
+        dragKey = hit.k;
+        return;
+      }
       if (!S.multi.has(hit.k)) select(hit.k);
       else {
         S.sel = hit.k;
@@ -7438,15 +8277,16 @@ cv.addEventListener("pointermove", (e) => {
   } else if (act.type === "drag") {
     const it = item(act.k);
     if (!it) return;
+    if (!act.moved && it.d.mp && Math.hypot(w.x + act.ox - it.d.x, w.y + act.oy - it.d.y) * S.view.z < 5) return;
     let x = w.x + act.ox, y = w.y + act.oy;
-    if (!e.shiftKey) {
+    if (!e.shiftKey && !it.d.mp) {
       const q = snapPt(x, y);
       x = q.x;
       y = q.y;
     }
     if (x !== it.d.x || y !== it.d.y) {
       act.moved = true;
-      save(it.col, it.id, { x: Math.round(x), y: Math.round(y) }, { free: e.shiftKey || !S.snap });
+      save(it.col, it.id, { x: Math.round(x), y: Math.round(y) }, { free: e.shiftKey || !S.snap || !!it.d.mp });
     }
   } else if (act.type === "resize") {
     const it = item(act.k);
@@ -7602,7 +8442,11 @@ function endPtr(e) {
     }
   } else if (a.type === "drag" && a.moved) {
     const it = item(a.k);
-    if (it) save(it.col, it.id, { x: it.d.x, y: it.d.y });
+    if (it) {
+      const p = { x: it.d.x, y: it.d.y };
+      if (isDM() && it.d.peq) p.enc = encimaDe(it);
+      save(it.col, it.id, p);
+    }
   } else if (a.type === "wdraw") {
     endWallDraw(a);
   } else if (a.type === "ruler") {
@@ -7653,6 +8497,24 @@ function endPtr(e) {
   uiDirty = true;
   dirty = true;
 }
+/* ---------- toque doble: puertas y cofres con cerradura ---------- */
+let tq0 = null, tq1 = null;
+cv.addEventListener("pointerdown", (e) => {
+  tq0 = e.button === 0 && ptrs.size <= 1 && S.tool === "select" && !S.stamp ? { ...pxy(e), t: performance.now(), id: e.pointerId } : null;
+});
+cv.addEventListener("pointerup", (e) => {
+  const p = pxy(e), t = performance.now(), a = tq0;
+  tq0 = null;
+  if (!a || a.id !== e.pointerId || t - a.t > 400 || Math.hypot(p.x - a.x, p.y - a.y) > 10) {
+    tq1 = null;
+    return;
+  }
+  if (tq1 && t - tq1.t < 450 && Math.hypot(p.x - tq1.x, p.y - tq1.y) < 30) {
+    tq1 = null;
+    const w = toWorld(p.x, p.y);
+    setTimeout(() => tocaDoble(w), 80);
+  } else tq1 = { x: p.x, y: p.y, t };
+});
 cv.addEventListener("pointerup", endPtr);
 cv.addEventListener("pointercancel", endPtr);
 function boxHits(a, b) {
@@ -7660,6 +8522,7 @@ function boxHits(a, b) {
   for (const it of [...L.bg, ...L.toks]) {
     if (it.col !== "npcs" && it.col !== "pcs") continue;
     if (!dm && !canMove(it)) continue;
+    if (it.d.mp && it.d.lk && it.d.lay === "bg") continue;
     if (it.d.x >= x1 && it.d.x <= x2 && it.d.y >= y1 && it.d.y <= y2) out.push(it.k);
   }
   if (dm) for (const it of L.fx) {
@@ -7754,6 +8617,14 @@ function openCtx(px, py, w) {
     title = multi ? S.multi.size + " seleccionados" : (KI[d.kind] || "") + " " + (d.nm || "Ficha");
     if (!multi) items.push({ t: "\u{1F5BC}  Cambiar imagen\u2026", fn: () => pickImageFor(it.k) });
     if (dm && it.col === "npcs") items.push({ t: d.hid ? "\u{1F441}  Mostrar a los jugadores" : "\u{1F648}  Ocultar a los jugadores", fn: () => multi ? bulk("hid") : save("npcs", it.id, { hid: !d.hid }) });
+    if (dm && it.col === "npcs" && d.kind === "obj") {
+      const l0 = multi ? selKeys().map(item).filter((i) => i && i.col === "npcs" && i.d.kind === "obj") : [it], ya = l0.every((i) => i.d.mv && !i.d.lk);
+      items.push({ t: ya ? "\u270B  Que los jugadores ya no lo muevan" : "\u{1F91D}  Dejar que los jugadores lo muevan", fn: () => {
+        for (const i of l0) save("npcs", i.id, ya ? { mv: false } : { mv: true, lk: false });
+      } });
+      if (!multi) items.push({ t: d.cz ? "\u{1F510}  Cerradura\u2026" : "\u{1F510}  Ponerle cerradura con puzle\u2026", fn: () => dlgCerr(it.k) });
+    }
+    if (dm && !multi && it.col === "pcs" && d.rota) items.push({ t: "\u{1F9F0}  Darle herramientas nuevas", fn: () => save("pcs", it.id, { rota: false }) });
     items.push({ t: d.lk ? "\u{1F513}  Desbloquear" : "\u{1F512}  Bloquear", fn: () => multi ? bulk("lk") : save(it.col, it.id, { lk: !d.lk }) });
     if (!multi && (dm || own) && !d.lk) items.push({ t: "\u21BB  Girar 90\xB0", fn: () => save(it.col, it.id, { rot: (num(d.rot, 0) + 90) % 360 }) });
     if (!multi && (dm || own)) {
@@ -7799,7 +8670,7 @@ function openCtx(px, py, w) {
   } else if (tg.t === "wall") {
     const d = tg.d, k = WK[d.k] ? d.k : "wall";
     title = "\u{1F9F1} " + WK[k][0];
-    if (k === "door") items.push({ t: d.open ? "\u{1F6AA}  Cerrar la puerta" : "\u{1F6AA}  Abrir la puerta", fn: () => save("walls", tg.id, { open: !d.open }) });
+    if (k === "door") items.push({ t: d.open ? "\u{1F6AA}  Cerrar la puerta" : "\u{1F6AA}  Abrir la puerta", fn: () => save("walls", tg.id, { open: !d.open }) }, { t: d.cz ? "\u{1F510}  Cerradura\u2026" : "\u{1F510}  Ponerle cerradura con puzle\u2026", fn: () => dlgCerr("walls/" + tg.id) });
     if (k === "wall" || k === "door") items.push({ t: d.lm ? "\u{1F6A7}  Quitar el l\xEDmite (que los enemigos lo pasen)" : "\u{1F6A7}  Combinar con limitante (nadie lo pasa)", fn: () => save("walls", tg.id, { lm: !d.lm }) });
     for (const kk of Object.keys(WK)) if (kk !== k) items.push({ t: "\u21AA  Cambiar a: " + WK[kk][0], fn: () => save("walls", tg.id, { k: kk, open: false, lm: false }) });
     sep();
@@ -7817,6 +8688,14 @@ function openCtx(px, py, w) {
     } });
     items.push({ t: m.hid ? "\u{1F441}  Mostrar a los jugadores" : "\u{1F648}  Ocultar a los jugadores", fn: () => save("scenes", id, { hid: !m.hid }) });
     items.push({ t: m.lk ? "\u{1F513}  Desbloquear" : "\u{1F512}  Bloquear (no se mueve)", fn: () => save("scenes", id, { lk: !m.lk }) });
+    const suel = [...S.npcs].filter(([, o]) => o.mp === id && o.kind === "obj");
+    if (suel.length) {
+      const cer = suel.some(([, o]) => o.lk);
+      items.push({ t: cer ? "\u{1F513}  Desbloquear los objetos (" + suel.length + ")" : "\u{1F512}  Bloquear los objetos (" + suel.length + ")", fn: () => {
+        for (const [i, o] of suel) if (!!o.lk === cer) save("npcs", i, { lk: !cer });
+        toast(cer ? "Objetos sueltos: arr\xE1stralos" : "Objetos bloqueados", 2500);
+      } });
+    }
     items.push({ t: "\u21BB  Girar 90\xB0", fn: () => save("scenes", id, { rot: (num(m.rot, 0) + 90) % 360 }) });
     items.push({ t: m.dark ? "\u{1F311}  Quitar la oscuridad autom\xE1tica" : "\u{1F311}  Poner oscuridad autom\xE1tica", fn: () => save("scenes", id, { dark: !m.dark }) });
     items.push({ t: m.fogOn ? "\u{1F32B}  Quitar la niebla manual" : "\u{1F32B}  Poner niebla manual", fn: () => setFogOn(!m.fogOn, id) });
@@ -7859,6 +8738,16 @@ function openCtx(px, py, w) {
     box.append(b);
   }
   box.addEventListener("contextmenu", (e) => e.preventDefault());
+  let fresco = false;
+  box.addEventListener("pointerdown", () => {
+    fresco = true;
+  }, true);
+  box.addEventListener("click", (e) => {
+    if (!fresco && e.detail) {
+      e.stopPropagation();
+      e.preventDefault();
+    }
+  }, true);
   document.body.append(box);
   const r = box.getBoundingClientRect();
   box.style.left = Math.max(4, Math.min(px, innerWidth - r.width - 4)) + "px";
@@ -8315,6 +9204,7 @@ function findPath(sx, sy, tx, ty, gs, occ, rs, stopM, segsArg, tk) {
   if (tk && (W0.water.length || W0.rough.length) && !ST().limFree && tk.td !== "none" && tk.kind !== "obj") {
     const mo = moOf(tk);
     if (!(mo.v && tk.td !== "all")) tmf = (x, y) => {
+      if (W0.puentes.length && inZone(W0.puentes, x, y)) return 1;
       if (W0.rough.length && inZone(W0.rough, x, y)) return 0.5;
       if (!mo.a && W0.water.length && inZone(W0.water, x, y)) return 0.5;
       return 1;
@@ -10661,6 +11551,427 @@ function addBlankMap() {
   save("scenes", id, { nm: "Mapa vac\xEDo " + (S.scenes.size + 1), mw: w, mh: h, x: pos.x, y: pos.y, ms: 1, gs: BOARD_GS, gx: 0, gy: 0, gshow: true, gcol: "#ffffff", gop: 0.22, unit: 5, fogOn: false, hid: false, lk: false, fo, ord: Date.now(), z: Date.now(), ts: Date.now() }, { replace: true });
   selectMap(id, true);
 }
+/* ---------- Taller de mapas (solo DM) ---------- */
+const murosPts = (m, lp) => {
+  const q = mapRect(m);
+  return lp.map((p) => {
+    const w = fromLocal(m, p[0] * q.w, p[1] * q.h);
+    return [Math.round(w.x), Math.round(w.y)];
+  });
+};
+const sigT = {};
+function murosSiguen(id) {
+  clearTimeout(sigT[id]);
+  sigT[id] = setTimeout(() => {
+    const m = S.scenes.get(id);
+    if (!m || !isDM()) return;
+    for (const [i, w] of [...S.walls]) if (w.mp === id && Array.isArray(w.lp)) {
+      const pts = murosPts(m, w.lp);
+      if (JSON.stringify(pts) !== JSON.stringify(w.pts)) save("walls", i, { pts });
+    }
+    if (G0.has(id)) {
+      const mu = [...S.npcs].filter(([, d]) => d.mp === id).map(([i, d]) => [i, conMapa(d)]);
+      G0.delete(id);
+      for (const [i, q] of mu) {
+        const d = S.npcs.get(i), p = { x: Math.round(q.x * 10) / 10, y: Math.round(q.y * 10) / 10, w: Math.round(q.w * 10) / 10, h: Math.round(q.h * 10) / 10, rot: q.rot };
+        if (Object.keys(p).some((k) => p[k] !== d[k])) save("npcs", i, p, { depth: 9 });
+      }
+    }
+  }, 160);
+}
+/* ---------- objetos sueltos ---------- */
+function conMapa(d) {
+  const g = G0.get(d.mp), m = S.scenes.get(d.mp);
+  if (!g || !m) return d;
+  const a = mapRect(g), b = mapRect(m), l = toLocal(g, num(d.x, 0), num(d.y, 0)), p = fromLocal(m, l.x / a.w * b.w, l.y / a.h * b.h), k = b.w / a.w;
+  return { ...d, x: p.x, y: p.y, w: num(d.w, 70) * k, h: num(d.h, 70) * k, rot: ((num(d.rot, 0) + num(m.rot, 0) - num(g.rot, 0)) % 360 + 360) % 360 };
+}
+const loMueve = (it) => !!it && it.col === "npcs" && it.d.kind === "obj" && !!it.d.mv && !it.d.lk && !it.d.hid && !covered(it.d.x, it.d.y) && seenAt(it.d.x, it.d.y);
+function dentroDe(d, x, y, ex) {
+  const a = -num(d.rot, 0) * Math.PI / 180, dx = x - num(d.x, 0), dy = y - num(d.y, 0);
+  return Math.abs(dx * Math.cos(a) - dy * Math.sin(a)) <= num(d.w, 70) / 2 + (ex || 0) && Math.abs(dx * Math.sin(a) + dy * Math.cos(a)) <= num(d.h, 70) / 2 + (ex || 0);
+}
+function encimaDe(it) {
+  for (let i = L.bg.length - 1; i >= 0; i--) {
+    const o = L.bg[i];
+    if (o.k !== it.k && o.d.mp && !o.d.peq && dentroDe(o.d, it.d.x, it.d.y)) return o.k;
+  }
+  return null;
+}
+async function mueblesDelTaller(id, d, W, H) {
+  const l = Array.isArray(d.sueltos) ? d.sueltos.slice(0, 300) : [], ims = d.imgs || {}, m = S.scenes.get(id), q = mapRect(m), cas = q.w / W, t = Date.now();
+  const viejos = new Map(), listas = new Map();
+  for (const [i, o] of S.npcs) {
+    if (o.tk && o.iid && !(o.cof && o.cz && o.cz.ab)) listas.set(o.tk, o.iid);
+    if (o.cof && o.cof.k) listas.set(o.cof.k, o.cof.a);
+    if (o.mp === id && o.tid) viejos.set(o.tid, i);
+  }
+  const falta = [...new Set(l.flatMap((o) => [o.im, o.ab && o.ab.im]))].filter((k) => k && !listas.has(k) && ims[k] instanceof Blob);
+  if (assets) for (let i = 0; i < falta.length; i += 6) await Promise.all(falta.slice(i, i + 6).map(async (k) => {
+    try {
+      listas.set(k, (await assets.upload(ims[k])).id);
+    } catch (e) {
+      console.warn("objeto", e);
+    }
+  }));
+  const ids = new Map();
+  for (const o of l) ids.set(o.i, viejos.get(o.i) || uid());
+  let z = t;
+  for (const o of l) {
+    if (!listas.has(o.im)) continue;
+    const nid = ids.get(o.i), v = S.npcs.get(nid), p = fromLocal(m, num(o.x, 0) / W * q.w, num(o.y, 0) / H * q.h), to = JSON.stringify([o.x, o.y, o.r, o.w, o.h].map((n) => Math.round(num(n, 0) * 100) / 100));
+    const base = { nm: str(o.nm, 40) || "Objeto", tk: str(o.im, 80), pol: (o.pol || []).slice(0, 40), cq: o.cq === "limit" || o.cq === "rough" ? o.cq : null, lt: clamp(num(o.lt, 0), 0, 30), z: z++, to, peq: !!o.peq, cof: o.ab && listas.has(o.ab.im) ? { a: listas.get(o.ab.im), k: str(o.ab.im, 80), w: num(o.ab.w, 1), h: num(o.ab.h, 1), c: listas.get(o.im) } : null };
+    if (!(v && v.cz && v.cz.ab)) base.iid = listas.get(o.im);
+    const sitio = { x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10, w: Math.round(num(o.w, 1) * cas * 10) / 10, h: Math.round(num(o.h, 1) * cas * 10) / 10, rot: ((num(o.r, 0) + num(m.rot, 0)) % 360 + 360) % 360, enc: o.e && ids.has(o.e) ? "npcs/" + ids.get(o.e) : null };
+    if (v) save("npcs", nid, v.to === to ? base : { ...base, ...sitio }, { depth: 9 });
+    else save("npcs", nid, { kind: "obj", shp: "free", lay: "bg", lk: true, mv: false, hid: false, hn: true, lr: true, mp: id, tid: o.i, ts: t, ...base, ...sitio }, { replace: true });
+    viejos.delete(o.i);
+  }
+  for (const i of viejos.values()) del("npcs", i);
+  return l.length;
+}
+function copiaMuebles(de, a) {
+  const g = S.scenes.get(de), m = S.scenes.get(a), ids = new Map(), l = [...S.npcs].filter(([, d]) => d.mp === de && d.kind === "obj"), A = mapRect(g), B = mapRect(m);
+  for (const [i] of l) ids.set("npcs/" + i, uid());
+  for (const [i, d] of l) {
+    const q = toLocal(g, d.x, d.y), p = fromLocal(m, q.x / A.w * B.w, q.y / A.h * B.h);
+    save("npcs", ids.get("npcs/" + i), { ...d, x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10, mp: a, enc: d.enc && ids.has(d.enc) ? "npcs/" + ids.get(d.enc) : null, anc: null }, { replace: true });
+  }
+}
+/* ---------- cerraduras con puzle ---------- */
+const cerrDe = (k) => {
+  const i = k.indexOf("/"), col = k.slice(0, i), id = k.slice(i + 1), d = col === "walls" || col === "npcs" ? S[col].get(id) : null;
+  if (!d || col === "walls" && d.k !== "door") return null;
+  if (col === "npcs") return { k, col, id, d, x: num(d.x, 0), y: num(d.y, 0) };
+  const p = d.pts || [], a = p[0] || [0, 0], b = p[p.length - 1] || a;
+  return { k, col, id, d, x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 };
+};
+const cerrNom = (c) => c.col === "walls" ? "Puerta cerrada" : (str(c.d.nm, 40) || "Cofre") + (/cerrad/i.test(c.d.nm || "") ? "" : " con cerradura");
+const cerrOn = (c) => !!(c && c.d.cz && c.d.cz.on && !(c.col === "walls" && c.d.open));
+function cerrDist(c, x, y) {
+  if (c.col === "walls") {
+    let m = 1e9;
+    const p = c.d.pts || [];
+    for (let i = 0; i + 1 < p.length; i++) m = Math.min(m, segDist(x, y, p[i][0], p[i][1], p[i + 1][0], p[i + 1][1]));
+    return m;
+  }
+  const d = c.d, a = -num(d.rot, 0) * Math.PI / 180, dx = x - num(d.x, 0), dy = y - num(d.y, 0);
+  return Math.hypot(Math.max(0, Math.abs(dx * Math.cos(a) - dy * Math.sin(a)) - num(d.w, 70) / 2), Math.max(0, Math.abs(dx * Math.sin(a) + dy * Math.cos(a)) - num(d.h, 70) / 2));
+}
+function cerrEn(w) {
+  const gs = num(scAt(w.x, w.y).gs, 70), to = Math.max(gs * 0.28, 14 / S.view.z);
+  let me = null, md = 1e9;
+  const ve = (k, tol) => {
+    const c = cerrDe(k);
+    if (!c || !(isDM() ? c.d.cz : cerrOn(c)) || !isDM() && c.col === "npcs" && c.d.hid) return;
+    const mm = mapAt(c.x, c.y);
+    if (!isDM() && mm && mm.s.hid) return;
+    const q = cerrDist(c, w.x, w.y);
+    if (q <= tol && q < md) {
+      md = q;
+      me = c;
+    }
+  };
+  for (const [i, d] of S.npcs) if (d.cz) ve("npcs/" + i, to * 0.6);
+  for (const [i, d] of S.walls) if (d.cz) ve("walls/" + i, to * 1.3);
+  return me;
+}
+const CERCA = 1.6;
+function tocaDoble(w) {
+  if (Puzles.abierto) return;
+  const c = cerrEn(w);
+  if (!c) return;
+  if (isDM()) return dlgCerr(c.k);
+  const gs = num(scAt(c.x, c.y).gs, 70);
+  let pj = null, md = 1e9;
+  for (const [i, d] of S.pcs) if (d.own === S.me.id && d.kind !== "obj") {
+    const q = cerrDist(c, num(d.x, 0), num(d.y, 0)) - num(d.w, gs) / 2;
+    if (q < md) {
+      md = q;
+      pj = { id: i, d };
+    }
+  }
+  if (!pj) return toast("Necesitas la ficha de tu personaje en el mapa", 3500);
+  if (md > gs * CERCA) return toast("Acerca a " + (str(pj.d.nm, 24) || "tu personaje") + " para intentar abrirla", 3500);
+  intenta(c.k, pj.id);
+}
+let pzE = null, pzT = 0;
+async function intenta(k, pid) {
+  const c = cerrDe(k), d = S.pcs.get(pid);
+  if (!cerrOn(c) || !d) return;
+  const tit = cerrNom(c);
+  if (d.rota) return Puzles.aviso(tit, "Las herramientas de " + (str(d.nm, 24) || "tu personaje") + " est\xE1n rotas. P\xEDdele unas nuevas al DM.");
+  if (typeof d.jm !== "number") {
+    const v = await Puzles.bono(str(d.nm, 24) || "tu personaje");
+    if (v === null) return;
+    save("pcs", pid, { jm: v });
+  }
+  if (!room) return Puzles.aviso(tit, "No hay conexi\xF3n con el DM.");
+  Puzles.lite = LITE;
+  Puzles.espera(tit);
+  pzE = { k, pid, s: uid(), tit };
+  clearTimeout(pzT);
+  pzT = setTimeout(() => {
+    if (pzE && !pzE.ok) {
+      pzE = null;
+      Puzles.aviso(tit, "El DM no responde. Prueba otra vez.");
+    }
+  }, 8e3);
+  room.emit("pz", { a: "intenta", k, pj: pid, s: pzE.s, jm: num(S.pcs.get(pid) && S.pcs.get(pid).jm, 0) });
+}
+/* El dado y lo que pasa con la cerradura lo decide la mesa del DM, no el equipo del jugador. */
+const PZ = /* @__PURE__ */ new Map();
+function nivelPz(dado2, bono, cd) {
+  return dado2 === 20 ? 1 : clamp(4 - Math.round((dado2 + bono - cd) / 3), 1, 7);
+}
+function abreCerr(k) {
+  const c = cerrDe(k);
+  if (!c || !c.d.cz) return;
+  if (c.col === "walls") return save("walls", c.id, { open: true, cz: { ...c.d.cz, on: 0 } });
+  const f = c.d.cof;
+  save("npcs", c.id, { cz: { ...c.d.cz, on: 0, ab: 1 }, ...f && f.a ? { iid: f.a, w: Math.round(num(c.d.w, 70) * num(f.w, 1) * 10) / 10, h: Math.round(num(c.d.h, 70) * num(f.h, 1) * 10) / 10 } : {} });
+}
+function cierraCerr(k, cz) {
+  const c = cerrDe(k);
+  if (!c) return;
+  const n = { cd: 15, t: "azar", ...c.d.cz, ...cz, on: 1, ab: 0, vi: 0 };
+  if (c.col === "walls") return save("walls", c.id, { open: false, cz: n });
+  const f = c.d.cof, es = c.d.cz && c.d.cz.ab && f && f.a;
+  save("npcs", c.id, { cz: n, ...es ? { iid: f.c, w: Math.round(num(c.d.w, 70) / num(f.w, 1) * 10) / 10, h: Math.round(num(c.d.h, 70) / num(f.h, 1) * 10) / 10 } : {} });
+}
+function pzMsg(ev) {
+  const m = ev.data || {}, mz3 = window.__mesa;
+  if (m.para) {
+    if (m.para !== S.me.id || !pzE || m.s !== pzE.s) return;
+    clearTimeout(pzT);
+    const e = pzE;
+    e.ok = 1;
+    if (m.a === "no") {
+      pzE = null;
+      return Puzles.aviso(e.tit, str(m.t, 120));
+    }
+    if (m.a === "rota") {
+      pzE = null;
+      return Puzles.rotas(e.tit);
+    }
+    if (m.a === "abre") return Puzles.abre({ titulo: e.tit, tipo: m.tipo, nivel: m.nv, dado: m.d, bono: m.b, otra: () => intenta(e.k, e.pid), acaba: (ok) => {
+      if (pzE === e) pzE = null;
+      room.emit("pz", { a: ok ? "lista" : "falla", k: e.k, s: e.s });
+    } });
+    return;
+  }
+  if (!mz3 || !mz3.isHost || !mz3.isHost() || !m.s) return;
+  const pc2 = window.__p2p && window.__p2p.conns.get(ev.peer), quien = ev.isMe ? S.me.id : pc2 && pc2.uid;
+  if (!quien) return;
+  const di = (o) => room.emit("pz", { para: quien, s: m.s, ...o }), c = typeof m.k === "string" ? cerrDe(m.k) : null;
+  if (m.a === "intenta") {
+    const d = S.pcs.get(m.pj);
+    if (!cerrOn(c)) return di({ a: "no", t: "Ya est\xE1 abierta." });
+    if (!d || d.own !== quien) return di({ a: "no", t: "Esa ficha no es tuya." });
+    if (d.rota) return di({ a: "no", t: "Tus herramientas est\xE1n rotas." });
+    const gs = num(scAt(c.x, c.y).gs, 70), tw = TW.get("pcs/" + m.pj);
+    if (cerrDist(c, tw ? tw.tx : num(d.x, 0), tw ? tw.ty : num(d.y, 0)) - num(d.w, gs) / 2 > gs * (CERCA + 0.4)) return di({ a: "no", t: "Tu personaje est\xE1 lejos." });
+    const an = PZ.get(quien);
+    if (an && Date.now() - an.t < 1500) return di({ a: "no", t: "Espera un momento y prueba otra vez." });
+    const b = clamp(Math.round(num(m.jm, num(d.jm, 0))), -5, 20), dd = 1 + rnd(20), cz = c.d.cz, nv = nivelPz(dd, b, num(cz.cd, 15)), ts = Object.keys(Puzles.TIPOS), tipo = Puzles.TIPOS[cz.t] ? cz.t : ts[rnd(ts.length)];
+    PZ.set(quien, { t: Date.now(), k: m.k, s: m.s, nv: dd === 1 ? 0 : nv, nm: str(d.nm, 24) || "?" });
+    if (!cz.vi) save(c.col, c.id, { cz: { ...cz, vi: 1 } });
+    if (dd === 1) save("pcs", m.pj, { rota: true });
+    di(dd === 1 ? { a: "rota" } : { a: "abre", tipo, nv, d: dd, b });
+    setTimeout(() => room.emit("roll", { n: str(d.nm, 24) || "?", c: okCss(d.cl, "#e0a04a"), e: "Juego de manos", d: "d20 [" + dd + "] " + (b < 0 ? "- " : "+ ") + Math.abs(b) + (dd === 1 ? " \xB7 se rompieron sus herramientas" : ""), t: dd + b }), 1800);
+    return;
+  }
+  const p = PZ.get(quien);
+  if (!p || p.s !== m.s || p.k !== m.k || !p.nv || p.fin) return;
+  p.fin = 1;
+  if (m.a === "lista" && Date.now() - p.t > 1500 && cerrOn(c)) {
+    abreCerr(m.k);
+    room.emit("pz", { av: p.nm + " abri\xF3 " + (c.col === "walls" ? "la puerta" : /^(cofre|ba\xFAl)/i.test(c.d.nm || "") ? "el " + str(c.d.nm, 40).toLowerCase() : "\xAB" + str(c.d.nm, 40) + "\xBB") });
+  }
+}
+function dlgCerr(k) {
+  const c = cerrDe(k);
+  if (!isDM() || !c) return;
+  const cz = c.d.cz || {}, o = E("div", { class: "ov show", id: "ovCerr" }), fin = () => o.remove(), cd = E("input", { type: "number", min: 1, max: 40, value: num(cz.cd, 15), style: "width:80px", "aria-label": "Dificultad" });
+  let t = Puzles.TIPOS[cz.t] ? cz.t : "azar";
+  const fila = E("div", { class: "btns" }), pinta = () => fila.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.t === t));
+  for (const [q, n] of [["azar", "Al azar"], ...Object.entries(Puzles.TIPOS)]) fila.append(E("button", { text: n, "data-t": q, onclick: () => {
+    t = q;
+    pinta();
+  } }));
+  pinta();
+  const abierta = c.d.cz && !cerrOn(c), pon2 = () => {
+    cierraCerr(k, { cd: clamp(Math.round(+cd.value || 15), 1, 40), t });
+    fin();
+    toast(c.col === "walls" ? "Puerta con cerradura. Los jugadores la intentan con dos toques." : "Cerradura puesta. Los jugadores la intentan con dos toques.", 4e3);
+  };
+  o.onkeydown = (e) => {
+    e.stopPropagation();
+    if (e.key === "Escape") fin();
+    if (e.key === "Enter" && e.target === cd) pon2();
+  };
+  o.onpointerdown = (e) => {
+    if (e.target === o) fin();
+  };
+  o.append(E("div", { class: "box", style: "max-width:430px" }, E("h2", { text: c.col === "walls" ? "Cerradura de la puerta" : "Cerradura: " + (str(c.d.nm, 40) || "objeto") }), cz.t ? E("p", { class: "hint", text: cerrOn(c) ? "Est\xE1 cerrada con llave." : "Est\xE1 abierta." }) : "", E("p", { style: "margin:10px 0 4px", text: "Dificultad (CD)" }), E("div", { class: "btns", style: "align-items:center" }, ...[["F\xE1cil", 10], ["Media", 15], ["Dif\xEDcil", 20], ["Extrema", 25]].map(([n, v]) => E("button", { text: n + " " + v, onclick: () => {
+    cd.value = v;
+  } })), cd), E("p", { style: "margin:12px 0 4px", text: "Puzle" }), fila, E("p", { class: "hint", text: "El jugador tira 1d20 m\xE1s su Juego de manos. Cuanto m\xE1s supere la CD, m\xE1s f\xE1cil le sale el puzle; cuanto m\xE1s le falte, m\xE1s dif\xEDcil. Con un 1 se rompen sus herramientas." }), E("div", { class: "btns", style: "margin-top:12px" }, E("button", { class: "on", text: abierta ? "Volver a cerrar" : c.d.cz ? "Guardar" : "Poner cerradura", onclick: pon2 }), cerrOn(c) ? E("button", { text: "Abrirla ya", onclick: () => {
+    abreCerr(k);
+    fin();
+  } }) : "", E("button", { text: "Probar el puzle", onclick: () => {
+    const ts = Object.keys(Puzles.TIPOS), v = clamp(Math.round(+cd.value || 15), 1, 40);
+    Puzles.lite = LITE;
+    Puzles.abre({ titulo: "Prueba", tipo: t === "azar" ? ts[rnd(ts.length)] : t, nivel: nivelPz(10, 3, v) });
+  } }), c.d.cz ? E("button", { class: "danger", text: "Quitar", onclick: () => {
+    if (c.col === "npcs" && c.d.cz.ab) cierraCerr(k, {});
+    save(c.col, c.id, { cz: null });
+    fin();
+  } }) : "", E("button", { text: "Cancelar", onclick: fin }))));
+  document.body.append(o);
+  cd.focus();
+}
+function drawCerr(c, z) {
+  const dm = dmView(), pinta = (q) => {
+    const ya = q.col === "walls" && q.d.open && q.d.cz.vi;
+    if (!cerrOn(q) && !ya || !dm && (!q.d.cz.vi || q.col === "npcs" && (!canSee(q) || !seenAt(q.x, q.y)))) return;
+    if (!dm) {
+      const mm = mapAt(q.x, q.y);
+      if (mm && mm.s.hid) return;
+    }
+    const gs = num(scAt(q.x, q.y).gs, 70), s = clamp(20 / z, gs * 0.26, gs * 0.6);
+    if (gs * z < 9) return;
+    c.save();
+    c.translate(q.x, q.y);
+    c.scale(s / 20, s / 20);
+    c.fillStyle = "rgba(14,10,6,.8)";
+    c.beginPath();
+    c.arc(0, 0, 13, 0, 7);
+    c.fill();
+    c.strokeStyle = ya ? "#6cc46a" : "#e0a04a";
+    c.lineWidth = 1.4;
+    c.stroke();
+    c.strokeStyle = "#e6eaeb";
+    c.lineWidth = 2.2;
+    c.beginPath();
+    if (ya) c.arc(-7.6, -2.6, 3.9, Math.PI, 0);
+    else c.arc(0, -2.4, 3.9, Math.PI, 0);
+    c.stroke();
+    c.fillStyle = "#f0bb55";
+    c.fillRect(-6, -2.4, 12, 9.4);
+    c.fillStyle = "#2a1a06";
+    c.beginPath();
+    c.arc(0, 1.4, 1.7, 0, 7);
+    c.fill();
+    c.fillRect(-0.8, 1.4, 1.6, 3.6);
+    c.restore();
+  };
+  for (const [i, d] of S.npcs) if (d.cz && d.cz.on) pinta(cerrDe("npcs/" + i));
+  for (const [i, d] of S.walls) if (d.cz && d.k === "door") pinta(cerrDe("walls/" + i));
+}
+let tallerF = null;
+const tallerDi = (m) => {
+  if (tallerF && tallerF.contentWindow) tallerF.contentWindow.postMessage(m, location.origin === "null" ? "*" : location.origin);
+};
+const tallerEstado = () => tallerDi({ mesa: "estado", puestos: [...S.scenes.values()].map((m) => m.tl).filter(Boolean) });
+let tallerPide = null, tallerOk = false;
+function abrirTaller(tl) {
+  if (!isDM()) return;
+  if (!tallerOk) {
+    window.__llave.vale("taller", "f180dc1ef9be023febcc0b31d2b76c94497fee5752cb8f34889020581fb081d9").then((v) => {
+      if (!v) return toast("El Taller pide la llave de DM. Vuelve a entrar con ella.", 5e3);
+      tallerOk = true;
+      abrirTaller(tl);
+    });
+    return;
+  }
+  tallerPide = typeof tl === "string" ? tl : null;
+  if (!tallerF) {
+    tallerF = document.createElement("iframe");
+    tallerF.title = "Taller de mapas";
+    tallerF.allow = "clipboard-write; fullscreen";
+    tallerF.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0;z-index:9500;background:#0d2523";
+    tallerF.src = "taller/index.html?mesa=1";
+    document.body.append(tallerF);
+  } else {
+    tallerF.style.display = "";
+    tallerSaluda();
+  }
+  tallerF.focus();
+}
+function tallerSaluda() {
+  tallerEstado();
+  if (tallerPide) tallerDi({ mesa: "abre", id: tallerPide });
+  tallerPide = null;
+}
+function cerrarTaller(quita) {
+  if (!tallerF) return;
+  if (quita) {
+    tallerF.remove();
+    tallerF = null;
+  } else tallerF.style.display = "none";
+  dirty = true;
+  window.focus();
+}
+async function ponerDelTaller(d) {
+  if (!isDM() || !tallerOk) return;
+  const W = clamp(num(d.w, 0), 1, 200), H = clamp(num(d.h, 0), 1, 200), px = clamp(num(d.px, 70), 10, 200);
+  if (!(d.img instanceof Blob) || typeof d.id !== "string") throw new Error("Mapa incompleto");
+  let id = null;
+  if (!d.nuevo) {
+    for (const [i, m] of S.scenes) if (m.tl === d.id) id = i;
+  }
+  const im = await loadFileImg(d.img), old = id ? S.scenes.get(id) : null;
+  let p;
+  if (assets) {
+    const up = await assets.upload(d.img);
+    let th = toCanvas(im, 110).toDataURL("image/jpeg", 0.6);
+    if (th.length > 12e3) th = "";
+    p = { mapId: up.id, mapData: null, mw: im.naturalWidth, mh: im.naturalHeight, th };
+  } else p = await packMap(d.img);
+  const pc = p.mw / W, cas = old ? num(old.gs, BOARD_GS) : BOARD_GS, ms = cas / pc, w = p.mw * ms, h = p.mh * ms, t = Date.now();
+  const lz = (Array.isArray(d.luces) ? d.luces : []).slice(0, 80).map((l) => [num(l[0], 0) / W, num(l[1], 0) / H, clamp(num(l[2], 0), 0, 30)].map((v) => Math.round(v * 1e4) / 1e4));
+  const pat = { ...p, ms, gs: cas, gx: 0, gy: 0, dark: !!d.oscuro, lz, tl: d.id };
+  if (old) save("scenes", id, pat);
+  else {
+    id = uid();
+    const c = viewCenter(), pos = freeSpot(c.x - w / 2, c.y - h / 2, w, h), fo = curSel() ? curSel().fo || "" : "";
+    save("scenes", id, { nm: str(d.nombre, 40) || "Mapa del taller", ...pat, x: pos.x, y: pos.y, rot: 0, gshow: true, gcol: "#ffffff", gop: 0.22, unit: 5, fogOn: false, hid: true, lk: false, fo, ord: t, z: t, ts: t }, { replace: true });
+  }
+  G0.delete(id);
+  const cerr = [...S.walls.values()].filter((w2) => w2.mp === id && w2.k === "door" && (w2.cz || w2.open) && Array.isArray(w2.lp)).map((w2) => [w2.lp[0], w2.lp[w2.lp.length - 1], w2.cz, !!w2.open]);
+  for (const [i, wl] of [...S.walls]) if (wl.mp === id) del("walls", i);
+  const m = S.scenes.get(id);
+  for (const wl of (Array.isArray(d.muros) ? d.muros : []).slice(0, 600)) {
+    if (!WK[wl.k] || !Array.isArray(wl.p) || wl.p.length < 2) continue;
+    const lp = wl.p.slice(0, 600).map((q) => [Math.round(num(q[0], 0) / W * 1e5) / 1e5, Math.round(num(q[1], 0) / H * 1e5) / 1e5]);
+    const ce = wl.k === "door" && cerr.find((q) => [[0, 1], [1, 0]].some(([a, b]) => Math.hypot((q[a][0] - lp[0][0]) * W, (q[a][1] - lp[0][1]) * H) < 0.3 && Math.hypot((q[b][0] - lp[lp.length - 1][0]) * W, (q[b][1] - lp[lp.length - 1][1]) * H) < 0.3));
+    save("walls", uid(), { k: wl.k, open: !!(ce && ce[3]), ...ce && ce[2] ? { cz: ce[2] } : {}, mp: id, lp, pts: murosPts(m, lp), ...wl.h ? { hl: true } : {}, ...wl.b ? { br: true } : {}, ...wl.lm ? { lm: true } : {}, ts: t }, { replace: true });
+  }
+  const nob = await mueblesDelTaller(id, d, W, H);
+  fogReset(id);
+  loadFog();
+  selectMap(id, !old);
+  if (nob) setTimeout(() => toast(nob + " objetos llegaron sueltos y bloqueados. Clic derecho (o mant\xE9n pulsado) sobre uno para desbloquearlo, o sobre el piso para desbloquearlos todos.", 9e3), old ? 2500 : 6200);
+  toast(old ? "Mapa actualizado desde el Taller" : "Mapa puesto en la mesa. Est\xE1 oculto: qu\xEDtale \xABOculto para los jugadores\xBB cuando quieras mostrarlo.", 6e3);
+  if (ST().limFree && (d.muros || []).some((q) => q.k === "limit" || q.k === "water" || q.k === "rough")) setTimeout(() => toast("El agua, los obst\xE1culos y el terreno dif\xEDcil est\xE1n apagados: act\xEDvalos en la pesta\xF1a Mesa", 7e3), 6200);
+}
+window.addEventListener("message", async (e) => {
+  if (!tallerF || e.source !== tallerF.contentWindow || location.origin !== "null" && e.origin !== location.origin || !e.data || !isDM()) return;
+  const d = e.data;
+  if (d.taller === "hola") tallerSaluda();
+  else if (d.taller === "cerrar") cerrarTaller();
+  else if (d.taller === "mapa") {
+    try {
+      await ponerDelTaller(d);
+      tallerDi({ mesa: "listo" });
+      tallerEstado();
+      cerrarTaller();
+    } catch (x) {
+      console.warn("taller", x);
+      tallerDi({ mesa: "error", texto: "No se pudo poner: " + (x && x.message || "error") });
+    }
+  }
+});
 function scenesSorted() {
   return [...S.scenes].map(([id, d]) => ({ id, d })).sort((a, b) => {
     const fa = a.d.fo || "", fb = b.d.fo || "";
@@ -10693,9 +12004,10 @@ function normalizeMap(id, g) {
 }
 function delScene(id) {
   if (!isDM() || !S.scenes.has(id)) return;
+  for (const [i, w] of [...S.walls]) if (w.mp === id) del("walls", i);
   const mm = S.scenes.get(id);
   const inside = (x, y) => inMap(mm, x, y) && !mapAt(x, y, id);
-  for (const [i, d] of [...S.npcs]) if (inside(num(d.x, 0), num(d.y, 0))) del("npcs", i);
+  for (const [i, d] of [...S.npcs]) if (d.mp === id || inside(num(d.x, 0), num(d.y, 0))) del("npcs", i);
   for (const [i, d] of [...S.fx]) {
     const p = fxPos(d);
     if (inside(p.x, p.y)) del("fx", i);
@@ -10725,6 +12037,8 @@ function dupScene() {
   save("scenes", id, d, { replace: true });
   const fg = S.fogs.get(src);
   if (fg && fg.u) save("fogs", id, { u: fg.u }, { replace: true });
+  for (const [, w] of [...S.walls]) if (w.mp === src && Array.isArray(w.lp)) save("walls", uid(), { k: w.k, open: false, lm: !!w.lm, ...w.hl ? { hl: true } : {}, ...w.br ? { br: true } : {}, mp: id, lp: w.lp, pts: murosPts(S.scenes.get(id), w.lp), ts: Date.now() }, { replace: true });
+  copiaMuebles(src, id);
   selectMap(id, true);
   toast("Mapa duplicado (sin las fichas que tiene encima)");
 }
@@ -10806,7 +12120,7 @@ function setNet() {
   } else {
     const c = room && room.connected && room.connected();
     const others = S.peers.filter((p) => !p.isMe).length;
-    n.textContent = (c ? "\u25CF " : "") + (others + 1) + " en l\xEDnea";
+    n.textContent = window.__mesaOff ? "sin conexi\xF3n: solo t\xFA" : (c ? "\u25CF " : "") + (others + 1) + " en l\xEDnea";
     n.title = "Ver qui\xE9n est\xE1 conectado";
     n.className = "chip ok";
   }
@@ -10822,9 +12136,13 @@ function renderPeers(bn) {
     const row = E("div", { class: "prow" }, E("span", { class: "dot", style: "background:" + okCss(pr.c, "#888") }), E("span", { class: "nm", text: nm + (p.isMe ? " (t\xFA)" : "") }));
     const pdm = isD(p);
     if (pdm) row.append(E("span", { class: "tag", text: "DM" }));
+    const esp = host && !p.isMe && mz2.esperaLlave && mz2.esperaLlave(p.peer);
+    if (esp) row.append(E("span", { class: "tag", text: "Falta su llave", title: "Ser\xE1 DM cuando escriba la llave de DM" }));
     if (host && !p.isMe) {
-      row.append(E("button", { class: "sm", title: pdm ? "Quitarle el rol de DM" : "Darle el rol de DM (podr\xE1 editar todo)", text: pdm ? "Quitar DM" : "Hacer DM", onclick: () => {
-        if (pdm || confirm("\xBFDar el rol de DM a " + nm + "? Podr\xE1 editar mapas, fichas y efectos.")) mz2.setDM(p.peer, !pdm);
+      row.append(E("button", { class: "sm", title: pdm || esp ? "Quitarle el rol de DM" : "Darle el rol de DM (podr\xE1 editar todo)", text: pdm || esp ? "Quitar DM" : "Hacer DM", onclick: () => {
+        if (pdm || esp || confirm("\xBFDar el rol de DM a " + nm + "? Le pedir\xE1 la llave de DM y podr\xE1 editar mapas, fichas y efectos.")) mz2.setDM(p.peer, !(pdm || esp));
+        sigs.pp = null;
+        uiDirty = true;
       } }));
       row.append(E("button", { class: "sm danger", title: "Expulsar de la mesa", text: "Expulsar", onclick: () => {
         if (confirm("\xBFExpulsar a " + nm + " de la mesa?")) mz2.kick(p.peer);
@@ -10841,6 +12159,65 @@ function renderPeers(bn) {
       sigs.pp = null;
     } })));
   }
+}
+function renderCuentas() {
+  const mz2 = window.__mesa, l = $("#ctaList"), host = !!(mz2 && mz2.isHost()), mia = mz2 && mz2.miCuenta ? mz2.miCuenta() : "";
+  $("#ctaBox").hidden = !host && !mia;
+  l.textContent = "";
+  if (mia) {
+    $("#ctaH").textContent = "Tu cuenta";
+    l.append(E("p", { class: "hint", text: "Entraste como " + mia + ". Tus fichas y tu biblioteca se guardan en esta mesa: entra con tu nombre y tu contrase\xF1a desde cualquier equipo y ah\xED estar\xE1n." }), E("div", { class: "btns" }, E("button", { text: "Cambiar mi contrase\xF1a", onclick: () => pideClave("Tu contrase\xF1a nueva", "", async (v) => {
+      await mz2.cambiaClave(v);
+      toast("Contrase\xF1a cambiada", 3e3);
+    }) }), E("button", { text: "Salir de mi cuenta", onclick: () => mz2.salir() })));
+    return;
+  }
+  if (!host) return;
+  const cs = mz2.cuentas();
+  $("#ctaH").textContent = "Cuentas de jugadores (" + cs.length + ")";
+  if (!cs.length) l.append(E("p", { class: "hint", text: "Cada jugador crea la suya al entrar, con su nombre y una contrase\xF1a. Aqu\xED aparecer\xE1n." }));
+  for (const c of cs) {
+    l.append(E("div", { class: "prow" }, E("span", { class: "dot", style: "background:" + (c.on ? "#6fbf5a" : "#5a5043"), title: c.on ? "Dentro de la mesa" : "Fuera" }), E("span", { class: "nm", text: c.nom, title: "\xDAltima vez: " + new Date(c.ult).toLocaleString() })), E("div", { class: "btns", style: "margin:0 0 8px" }, E("button", { class: "sm", text: "Otra contrase\xF1a", title: "Si la olvid\xF3: ponle una y d\xEDsela", onclick: () => pideClave("Contrase\xF1a nueva para " + c.nom, "Escr\xEDbela y d\xEDsela. Luego la puede cambiar. No pierde nada de lo que guard\xF3.", async (v) => {
+      if (await mz2.nuevaClave(c.k, v)) toast("Listo: " + c.nom + " ya puede entrar con esa contrase\xF1a", 4e3);
+    }, true) }), E("button", { class: "sm", text: "Darle ficha", title: "La ficha de personaje que tengas seleccionada pasa a ser suya", onclick: () => {
+      const its = selKeys().map(item).filter((i) => i && i.col === "pcs");
+      if (!its.length) return toast("Primero selecciona en el mapa la ficha de su personaje", 4e3);
+      for (const i of its) save("pcs", i.id, { own: c.id });
+      toast((its.length > 1 ? "Fichas" : "Ficha") + " para " + c.nom, 3e3);
+    } }), E("button", { class: "sm danger", text: "Borrar", onclick: () => {
+      if (!confirm("\xBFBorrar la cuenta de " + c.nom + "? Se pierde su contrase\xF1a y su biblioteca" + (c.cosas ? " (" + c.cosas + " cosas)" : "") + ". Sus fichas se quedan en el mapa. No se puede deshacer.")) return;
+      mz2.borraCuenta(c.k);
+      sigs.cta = null;
+      uiDirty = true;
+    } })));
+  }
+  l.append(E("label", { class: "chk" }, E("input", { type: "checkbox", id: "ctaAb", ...mz2.cerrado() ? {} : { checked: true }, onchange: (e) => mz2.cierra(!e.target.checked) }), " Dejar que se creen cuentas nuevas"), E("p", { class: "hint", text: "Cuando ya est\xE9n todos tus jugadores, ap\xE1galo: nadie m\xE1s podr\xE1 entrar aunque tenga el enlace." }));
+}
+function pideClave(tit, sub, fn, ver) {
+  const i = E("input", { type: ver ? "text" : "password", maxlength: 80, autocomplete: "off", "aria-label": tit, style: "width:100%" }), i2 = ver ? null : E("input", { type: "password", maxlength: 80, autocomplete: "off", "aria-label": "Rep\xEDtela", placeholder: "Rep\xEDtela", style: "width:100%;margin-top:8px" }), er = E("p", { class: "hint", style: "color:#ff8a7a;min-height:18px" }), ok = E("button", { class: "on", text: "Guardar" }), o = E("div", { class: "ov show", id: "ovClave" });
+  const fin = () => o.remove();
+  ok.onclick = async () => {
+    const v = i.value.trim();
+    if (v.length < 4) return er.textContent = "Tiene que tener 4 letras o m\xE1s.";
+    if (i2 && i2.value.trim() !== v) return er.textContent = "Las dos no son iguales.";
+    ok.disabled = true;
+    er.textContent = "Guardando\u2026";
+    try {
+      await fn(v);
+      fin();
+    } catch (e) {
+      ok.disabled = false;
+      er.textContent = "No se pudo guardar: " + (e && e.message || "error");
+    }
+  };
+  o.onkeydown = (e) => {
+    e.stopPropagation();
+    if (e.key === "Enter") ok.click();
+    if (e.key === "Escape") fin();
+  };
+  o.append(E("div", { class: "box", style: "max-width:380px" }, E("h2", { text: tit }), sub ? E("p", { class: "hint", text: sub }) : "", i, i2 || "", er, E("div", { class: "btns" }, ok, E("button", { text: "Cancelar", onclick: fin }))));
+  document.body.append(o);
+  i.focus();
 }
 function setWho() {
   const w = $("#who");
@@ -10870,6 +12247,8 @@ function syncUI() {
   $("#sceneName").style.display = "none";
   document.querySelectorAll("#tabs [data-dm]").forEach((b) => b.style.display = isDM() ? "" : "none");
   $("#scNav").style.display = isDM() ? "flex" : "none";
+  $("#bTaller").style.display = isDM() ? "" : "none";
+  if (!isDM()) cerrarTaller(true);
   $("#bDark").style.display = isDM() ? "" : "none";
   setNet();
   setWho();
@@ -10908,6 +12287,7 @@ function syncTokList() {
   const all = [...L.toks, ...L.bg].filter((it) => isDM() || it.col === "pcs" || canSee(it));
   if (!sig("tl", [all.map((it) => [it.k, it.d.nm, it.d.kind, it.d.hid, it.d.cl]), [...S.multi]])) return;
   const l = $("#tokList");
+  for (let i = all.length - 1; i >= 0; i--) if (all[i].d.mp && all[i].d.lay === "bg" && !S.multi.has(all[i].k)) all.splice(i, 1);
   l.textContent = "";
   if (all.length > 200) all.length = 200;
   if (!all.length) l.append(E("div", { class: "hint", text: "A\xFAn no hay fichas." }));
@@ -10970,6 +12350,10 @@ function syncProps() {
   $("#pSg").style.display = it.col === "pcs" ? "" : "none";
   $("#pSg").classList.toggle("on", !!d.sg);
   $("#pSvW").hidden = it.col !== "pcs";
+  $("#pJmW").hidden = it.col !== "pcs" || d.kind === "obj";
+  setV($("#pJm"), typeof d.jm === "number" ? d.jm : "");
+  $("#pRotW").hidden = it.col !== "pcs" || !d.rota;
+  $("#pRot2").style.display = dm ? "" : "none";
   if (it.col === "pcs") setV($("#pSv"), num(d.sv, SG_V));
   {
     const pe = dm && it.col === "npcs";
@@ -11179,6 +12563,7 @@ function syncScenePane() {
   setV($("#gu"), num(sc.unit, 5));
   $("#fogOn").checked = !!sc.fogOn;
   $("#scDark").checked = !!sc.dark;
+  $("#scTEdit").hidden = !sc.tl;
 }
 function syncTable() {
   {
@@ -11226,7 +12611,8 @@ function syncTable() {
     });
   }
   const mz2 = window.__mesa, bn = mz2 && mz2.banned ? mz2.banned() : [];
-  if (sig("pp", [S.peers.map((p) => [p.peer, p.isMe ? str(S.me.name, 24) : str(p.presence && p.presence.n, 24), p.dm !== void 0 ? !!p.dm : !!(p.presence && p.presence.d), !!p.isMe]), bn.map((b) => b[0]), !!S.me.dm])) renderPeers(bn);
+  if (sig("pp", [S.peers.map((p) => [p.peer, p.isMe ? str(S.me.name, 24) : str(p.presence && p.presence.n, 24), p.dm !== void 0 ? !!p.dm : !!(p.presence && p.presence.d), !!p.isMe, !!(mz2 && mz2.esperaLlave && mz2.esperaLlave(p.peer))]), bn.map((b) => b[0]), !!S.me.dm])) renderPeers(bn);
+  if (mz2 && mz2.cuentas && sig("cta", [mz2.cuentas(), mz2.miCuenta(), mz2.cerrado()])) renderCuentas();
 }
 $("#pName").oninput = (e) => patchSel({ nm: e.target.value.slice(0, 40) });
 function setSizeCells(wc, hc, which) {
@@ -11307,6 +12693,8 @@ $("#pPatTest").onclick = () => {
   if (it) shoutPlay(it, str(ptOf(it.d).say, 90).trim() || SAY0, true);
 };
 $("#pPatDt").onchange = (e) => setPt(S.sel, { dt: clamp(Math.round(+e.target.value || 0), 0, 99) });
+$("#pJm").onchange = (e) => patchSel({ jm: clamp(Math.round(+e.target.value || 0), -5, 20) });
+$("#pRot2").onclick = () => patchSel({ rota: false });
 $("#pSv").onchange = (e) => patchSel({ sv: clamp(Math.round(+e.target.value || 0), 0, 99) });
 $("#pPatWb").onchange = (e) => setPt(S.sel, { wb: e.target.checked });
 $("#limOn").onchange = (e) => {
@@ -11397,6 +12785,11 @@ $("#scNewMap").onclick = () => {
   $("#fileScene").click();
 };
 $("#scNewBlank").onclick = addBlankMap;
+$("#scTaller").onclick = $("#bTaller").onclick = () => abrirTaller();
+$("#scTEdit").onclick = () => {
+  const m = curSel();
+  if (m && m.tl) abrirTaller(m.tl);
+};
 $("#fileScene").addEventListener("change", (e) => {
   if (e.target.files.length) addMaps(e.target.files);
 });
@@ -11587,7 +12980,7 @@ async function start(hot2) {
   setTab("tok");
   resize();
   requestAnimationFrame(loop);
-  const cl = window.claude;
+  const cl = window.__mesaC || window.claude;
   try {
     user = cl && cl.use ? await cl.use("user") : null;
   } catch (e) {
@@ -11608,6 +13001,12 @@ async function start(hot2) {
     S.me.dm = user && user.canEdit ? !!await user.canEdit() : true;
   } catch (e) {
     S.me.dm = true;
+  }
+  if (S.me.dm && !(window.__llave && await window.__llave.vale("app", "892378a01607d4b6952e150c0e32157193cb6095f801465e877d280b0abfbc30"))) S.me.dm = false;
+  try {
+    const n = user && user.nombre ? await user.nombre() : "";
+    if (n) S.me.name = n;
+  } catch (e) {
   }
   buildTools();
   renderOpts();
@@ -11659,10 +13058,17 @@ async function start(hot2) {
           setNet();
         }
       });
-      r.onConnection(() => setNet());
+      r.onConnection((v) => {
+        setNet();
+        if (v) sendPresence(null, null);
+      });
       r.on("ping", (m) => addPing(m.data));
       r.on("roll", (m) => addRoll(m.data));
       r.on("atk", (m) => addAtk(m.data));
+      r.on("pz", (m) => {
+        if (m.data && m.data.av) toast("\u{1F513} " + str(m.data.av, 90), 4500);
+        else pzMsg(m);
+      });
       sendPresence(null, null);
     }).catch(() => {
     });
