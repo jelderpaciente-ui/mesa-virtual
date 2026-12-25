@@ -220,7 +220,7 @@ T.dibuja=(g,W,H,v,op={})=>{
   vis.sort((a,b)=>a[0]-b[0]||(a[3].o||0)-(b[3].o||0)||a[1]-b[1]);
   const uno=q=>{const o=q[3],p=T.pieza(o.n); if(!p)return; const l=T.luz(o.n); if(l)luces.push([o.x,o.y,l[1]*Math.sqrt(o.s),l[2],1]);
     if(!p.r.ok){pend++;return} T.sello(g,p,(o.x-v.x)*z,(o.y-v.y)*z,o.r,o.s,o.f,z,q[0]>0&&!l&&!T.mias[o.n]?.sinSombra?(q[0]>3?.42:q[0]===2?.035:Math.min(.17,.07+.05*Math.min(q[4],q[5])*o.s)):0)};
-  const varios=i=>{const o=vis[i][3];if(!T.esTira(o)){uno(vis[i]);return i}const l=[o];while(i+1<vis.length&&vis[i+1][0]===vis[i][0]&&vis[i+1][3].n===o.n&&T.esTira(vis[i+1][3]))l.push(vis[++i][3]);pend+=T.pintaTiras(g,l,v,z,[W,H]);return i};
+  const varios=i=>{const o=vis[i][3];if(!T.esTira(o)){uno(vis[i]);return i}const l=[[o]];while(i+1<vis.length&&T.esTira(vis[i+1][3])&&vis[i+1][0]<3===vis[i][0]<3){const q=vis[++i],u=l[l.length-1];if(q[3].n===u[0].n&&q[0]===vis[i-1][0])u.push(q[3]);else l.push([q[3]])}pend+=T.pintaTiras(g,l,v,z,[W,H]);return i};
   let i=0; for(;i<vis.length&&vis[i][0]<3;i++) i=varios(i);
   // paredes
   const mu=[]; for(let y=Math.floor(y0)-1;y<y1+1;y++)for(let x=Math.floor(x0)-1;x<x1+1;x++){const m=E.muros[x+','+y]; if(m&&!(gl&&m[0]==='roca')){const t=T.muroPieza(m,x,y);if(hay(t[0]))mu.push([t,x,y,m])}}

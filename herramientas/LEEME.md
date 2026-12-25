@@ -42,6 +42,8 @@ No cambiar el `id` de una pieza ya subida: los mapas guardados la buscan por ese
 
 ## Trazos: lo que sigue la línea que dibujas
 
-La herramienta **Caminos** del Taller (vías, alfombras largas, escaleras, puentes, caminos, barandas, abismos) y **Paredes > A mano** usan `taller/tiras.js` y la carpeta `taller/tiras/`. Cada tipo es un tramo que se repite de izquierda a derecha y se dobla, más piezas sueltas (durmientes, tablas, postes) que se reparten sobre la línea.
+La herramienta **Caminos** del Taller (vías, alfombras largas, escaleras, puentes, caminos, barandas, abismos) y **Paredes > A mano** usan `taller/tiras.js`, `taller/malla.js` (los dobla con la tarjeta gráfica, sin cortes) y la carpeta `taller/tiras/`. Cada tipo es un tramo que se repite de izquierda a derecha y se dobla, más piezas sueltas (durmientes, tablas, postes) que se reparten sobre la línea.
 
 Para agregar uno: dibuja su tramo en `3d/tiras.py` (`python3 tiras.py L 40 170 nombre`) o en `3d/alfombras.py`, agrega su línea en `tiras_lista.py` y corre `python3 tiras_lista.py`. Las paredes a mano salen solas de cada material.
+
+Para que dos iguales se junten: `fun('tierra',4)` en vez de `dob(...)` hace una sola superficie con un suelo del Taller (tierra, arena); `une=1` corta donde se encuentran (adoquín, alfombras, puentes). La orilla de pasto sale de `3d/orla.py`.
