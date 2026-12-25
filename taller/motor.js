@@ -2,12 +2,19 @@
    Coordenadas en casillas (1 casilla = 1,5 m). Las paredes pasan por el centro de su casilla.
    El suelo va por medias casillas. Los líquidos usan losas de 2x2 casillas. */
 const NIVEL=[37.5,75,150], TROZO=8, SEN=['arriba','derecha','abajo','izquierda'];
-const T={P:{},S:{},E:null,mias:{},img:{},alCargar:()=>{},alCambiar:()=>{}};
+const T={P:{},S:{},X:{},E:null,mias:{},img:{},alCargar:()=>{},alCambiar:()=>{}};
 const capaVacia=()=>({suelo:{},muros:{},liq:{},obj:{}});
 T.nuevo=(m)=>({nombre:'Mapa nuevo',w:30,h:22,base:'cueva',noche:0,...m,...capaVacia()});
 T.blob=id=>'/_blob/'+id; // en la mesa lo cambia local.js
 const hay=n=>!!(T.P[n]||T.mias[n]);
 T.hay=hay;
+/* Piezas agregadas despues: carpeta extra/ y su lista.json (ver herramientas/LEEME.md). Cada una trae sus reglas. */
+const urlX=n=>'extra/'+T.X[n].archivo,urlS=n=>T.X[n]?urlX(n):'p/s_'+n+'.webp',PASOS=['libre','dificil','tope','muro','agua','puente','puerta','tronco'];
+T.urlX=urlX;
+T.ponExtras=l=>{let k=0;for(const e of(l&&Array.isArray(l.piezas)?l.piezas:[]))try{
+  if(!/^[a-z0-9_]{2,60}$/.test(e.id)||T.P[e.id]||T.S[e.id]||!/^[\w-]+\.webp$/.test(e.archivo)||!(e.w>0&&e.h>0&&e.w<=40&&e.h<=40))continue;
+  T.X[e.id]={nombre:String(e.nombre||e.id).slice(0,60),cat:String(e.cat||'objeto'),archivo:e.archivo,suelo:!!e.suelo,paso:PASOS.includes(e.paso)?e.paso:'libre',z:Number.isFinite(e.altura)?Math.min(5,Math.max(0,e.altura)):1,mueve:!!e.mueve,luz:e.luz&&e.luz.r>0?[/$^/,+e.luz.r,/^\d+,\d+,\d+$/.test(e.luz.color)?e.luz.color:'255,190,110']:null,n:k};
+  if(e.suelo)T.S[e.id]=[Math.round(e.w),-1];else T.P[e.id]=['x:'+e.id,0,0,e.px[0],e.px[1],e.w,e.h,-1];k++}catch(x){console.warn('extra',e&&e.id,x)}return k};
 
 /* ---------- imágenes ---------- */
 function pide(clave,url){
@@ -27,7 +34,7 @@ function sombra(r){
   return r.so=c;
 }
 T.pieza=n=>{
-  const p=T.P[n]; if(p) return {r:pide(p[0],'p/'+p[0]+'.webp'),x:p[1],y:p[2],a:p[3],b:p[4],w:p[5],h:p[6]};
+  const p=T.P[n]; if(p) return {r:pide(p[0],T.X[n]?urlX(n):'p/'+p[0]+'.webp'),x:p[1],y:p[2],a:p[3],b:p[4],w:p[5],h:p[6]};
   const m=T.mias[n]; if(m){const r=pide(n,T.blob(m.blob));return {r,x:0,y:0,a:r.w||1,b:r.h||1,w:m.w,h:m.h}}
   return null;
 };
@@ -69,7 +76,7 @@ const azar=(x,y)=>{let h=Math.imul(x|0,374761393)+Math.imul(y|0,668265263);h=Mat
 function ruido(x,y){const i=Math.floor(x),j=Math.floor(y),f=x-i,g=y-j,u=f*f*(3-2*f),v=g*g*(3-2*g);
   return (azar(i,j)*(1-u)+azar(i+1,j)*u)*(1-v)+(azar(i,j+1)*(1-u)+azar(i+1,j+1)*u)*v}
 T.casSuelo=n=>T.mias[n]?T.mias[n].w:T.S[n]?T.S[n][0]:4;
-T.imgSuelo=n=>{if(n==='macizo')n='roca_de_cueva';return T.mias[n]?pide(n,T.blob(T.mias[n].blob)):T.S[n]?pide('s_'+n,'p/s_'+n+'.webp'):null};
+T.imgSuelo=n=>{if(n==='macizo')n='roca_de_cueva';return T.mias[n]?pide(n,T.blob(T.mias[n].blob)):T.S[n]?pide('s_'+n,urlS(n)):null};
 /* matas, piedritas y flores sueltas para que el terreno no se vea vacío */
 let det=null;function detalles(){if(det)return det;det={mata:[],piedra:[],flor:[]};const mk=(w,f)=>{const c=document.createElement('canvas');c.width=c.height=w;const g=c.getContext('2d');g.translate(w/2,w/2);f(g);return c};let s=1;const R=()=>azar(s++,77);
   for(let i=0;i<8;i++)det.mata.push(mk(90,g=>{g.lineCap='round';for(let q=0;q<2;q++)for(let k=0;k<44;k++){const a=R()*6.28,l=9+R()*R()*30,b=a+(R()-.5)*1.5,o=q?0:3,ox=(R()-.5)*30+o,oy=(R()-.5)*24+o;g.strokeStyle=q?`hsl(${70+R()*24},${30+R()*18}%,${17+k/44*20+R()*8}%)`:'rgba(8,14,4,.22)';g.lineWidth=1.3+R()*1.7;g.beginPath();g.moveTo(ox,oy);g.quadraticCurveTo(Math.cos(a)*l*.6+ox,Math.sin(a)*l*.6+oy,Math.cos(b)*l+ox,Math.sin(b)*l+oy);g.stroke()}}));
@@ -80,7 +87,7 @@ function siembra(g,cx,cy,px){const E=T.E,D=detalles(),z=px/TROZO;for(let j=-2;j<
     else if(/^(cueva|tierra|roca|volc|luna|planeta|arena|nieve)/.test(n)){if(a>.93){q=D.piedra[a*9973%8|0];t=.12+azar(X,Y)**2*.34}else if(n==='tierra'&&a<.05){q=D.mata[a*997%8|0];t=.3}}
     if(!q||Pincel.mojado(x,y)>70||Pincel.solido(x,y)>45)continue;const w=t*z*1.35;g.save();g.translate((x-cx*TROZO)*z,(y-cy*TROZO)*z);if(gr&&q!==D.piedra[0])g.rotate((azar(X+9,Y)-.5)*1.2);g.drawImage(q,-w/2,-w/2,w,w);g.restore()}}
 function patron(n,L){ if(n==='macizo')n='roca_de_cueva';
-  const own=T.mias[n]; const r=own?pide(n,T.blob(own.blob)):T.S[n]?pide('s_'+n,'p/s_'+n+'.webp'):null;
+  const own=T.mias[n]; const r=own?pide(n,T.blob(own.blob)):T.S[n]?pide('s_'+n,urlS(n)):null;
   if(!r||!r.ok) return null; r.pat=r.pat||{}; if(r.pat[L]) return r.pat[L];
   const cas=own?own.w:T.S[n][0], lado=Math.max(1,Math.round(cas*NIVEL[L])), c=document.createElement('canvas');
   c.width=lado;c.height=own?Math.max(1,Math.round(own.h*NIVEL[L])):lado; const g=c.getContext('2d'); g.imageSmoothingQuality='high'; g.drawImage(r.bm,0,0,c.width,c.height);
@@ -162,7 +169,7 @@ T.losas=(i,j)=>{ // piezas de líquido en la losa i,j
 
 /* ---------- orden y luces de los objetos ---------- */
 T.altura=n=>{
-  if(T.mias[n]) return T.mias[n].z??1;
+  if(T.X[n]) return T.X[n].z; if(T.mias[n]) return T.mias[n].z??1;
   if(/arbol_|pino_|roble_|pueblo_casa|pueblo_iglesia|pueblo_taberna|pueblo_cobertizo|pueblo_molino|con_techo|_techo$|estacion_espacial|galaxia_planeta/.test(n)) return 4;
   if(/^muro_|^mazmorra_muro|pared_|muralla|objeto_puerta|mazmorra_puerta|mazmorra_reja/.test(n)) return 3;
   if(/alfombra|camino_|rieles|rio_|^liquido|^lago_|circulo_magico|cueva_charco|cueva_lava|trampa|vacio_|cascada|ascensor|teletransp|plataforma|escotilla|tierra_arada|agujero|luz_techo|piedras_para|puente|telarana|suelo/.test(n)) return 0;
@@ -171,7 +178,7 @@ T.altura=n=>{
 const LUCES=[[/antorcha|fogata|brasero|farol|chimenea|fragua|cocina_piedra/,3.6,'255,168,84'],[/(^|_)velas?(_|$)|candelabro|lampara/,2.2,'255,190,110'],[/lava/,3.2,'255,96,34'],
  [/cristales_azules|energia_azul|holomesa|teletransp|celda_energia|reactor$|cristal_energia_azul|hongos_luminosos/,2.8,'96,176,255'],[/morado.*cristal|cristales_morados|circulo_magico|caldero_morado|bola_de_cristal|planta_alien_morada/,2.4,'186,110,255'],
  [/acido|energia_verde|caldero_verde|bidon_toxico|huevos_alien/,2.3,'130,255,96'],[/energia_roja|energia_rojo|reactor_inestable|planta_alien_roja/,2.6,'255,80,70'],[/luz_techo|lampara_/,3.6,'225,240,255']];
-const luzMem={}; T.luz=n=>luzMem[n]!==undefined?luzMem[n]:(luzMem[n]=(LUCES.find(l=>l[0].test(n))||null));
+const luzMem={}; T.luz=n=>T.X[n]?T.X[n].luz:luzMem[n]!==undefined?luzMem[n]:(luzMem[n]=(LUCES.find(l=>l[0].test(n))||null));
 
 /* ---------- dibujo ---------- */
 const auxN=document.createElement('canvas'),auxB=document.createElement('canvas');
@@ -348,7 +355,7 @@ const TIPO=[['puente',/^puente|puente_cueva|puente_de_roca|piedras_para_cruzar/]
  ['tope',/pozo|fuente|columna$|estatua|trono|chimenea|cocina_|librero|estante|armario|carreta|catapulta|contenedor|nave_|tanque|deslizador|moto_|reactor|generador|sarcofago|altar|consola|casilleros|barra_|telar$|muela|vagoneta|fragua|capsula|tienda_campana|pabellon|jaula|panel_solar|antena|holomesa|torreta|puesto_|cerca|piedras_grupo|brasero|espejo|armadura|caldero|asteroide|pacas|lena_apilada|veta_|terminal/],
  ['dificil',/cultivo_|piedra|escombros|arbusto|cristal|hongos|estalagmita|tocon|tronco|barril|caja|mesa|escritorio|cama|litera|camilla|baul|cofre|comoda|pesebre|tina_|banco|ataud|tumba|telarana|esqueleto|huesos|monton_de_oro|sillon|ancla|huevos_alien|planta_alien|restos|cables|tuberia|fogata|agujero|libros_tirados|yunque|bote_|columna_rota|bidon/]];
 const tipoMem={};
-T.tipo=n=>{if(T.PLANOS&&T.PLANOS[n])return'plano';if(T.mias[n])return'libre';return tipoMem[n]||(tipoMem[n]=(TIPO.find(t=>t[1].test(n))||['libre'])[0])};
+T.tipo=n=>{if(T.PLANOS&&T.PLANOS[n])return'plano';if(T.X[n])return T.X[n].paso;if(T.mias[n])return'libre';return tipoMem[n]||(tipoMem[n]=(TIPO.find(t=>t[1].test(n))||['libre'])[0])};
 const FORZ={l:'libre',d:'dificil',t:'tope',m:'muro'};
 /* líneas de nivel de una función sobre una malla; cerradas o abiertas en el borde del mapa */
 const RES=5;
@@ -436,7 +443,7 @@ T.paraMesa=(op={})=>{const SL=op.sueltos||new Set(),E=T.E,mu=[],tra=[],R=v=>Math
   const tipos={};for(const q of ob)if(q.sl)tipos[q.id]=q.t;return{muros:sal,abiertos,sueltos:SL.size?listaSueltos(SL,tipos,lu):[],luces:lu.slice(0,60).map(l=>[R(l[0]),R(l[1]),R(l[2])])}};
 /* ---------- objetos que llegan sueltos a la mesa ---------- */
 const FIJO=/^(muro_|liquido|lago_|edificio_|cultivo_(?!calabaza_suelta|pacas|espanta)|cueva_(?!vagoneta)|mazmorra_muro)|pueblo_(casa|iglesia|taberna|cobertizo|molino|fuente|pozo|fragua)|arbol|pino_|roble_|arbusto|flores_real|helecho|hierba_|camino|cascada|puente|puerta|reja|barrera|escaleras|columna(?!_rota)|muralla|castillo_torre|chimenea|cocina_|barra_|tuberia|cables|panel_solar|antena|reactor|generador|domo|estacion|nodriza|tocon|tronco|telarana|cadenas|ventilador|_techo|luz_|agujero|(^|_)rio_|junco|nenufar/;
-T.movil=n=>{const m=T.mias[n];if(m)return m.tipo!=='suelo';const z=T.altura(n);return z>0&&z<3&&!FIJO.test(n)&&!(T.PLANOS&&T.PLANOS[n])};
+T.movil=n=>{if(T.X[n])return T.X[n].mueve;const m=T.mias[n];if(m)return m.tipo!=='suelo';const z=T.altura(n);return z>0&&z<3&&!FIJO.test(n)&&!(T.PLANOS&&T.PLANOS[n])};
 const sobreO=(o,x,y)=>{const[w,h]=T.medida(o.n),a=-(o.r||0)*Math.PI/180,dx=x-o.x,dy=y-o.y;return Math.abs(dx*Math.cos(a)-dy*Math.sin(a))<=w*o.s/2&&Math.abs(dx*Math.sin(a)+dy*Math.cos(a))<=h*o.s/2};
 T.sueltas=(max=250)=>{const E=T.E,L=[],techo=[];for(const id in E.obj){const o=E.obj[id],z=o.z??T.altura(o.n);if(z>=3&&!/^muro_|puerta|reja/.test(o.n)&&!T.movil(o.n))techo.push(o);else if(T.movil(o.n)&&o.x>0&&o.y>0&&o.x<E.w&&o.y<E.h)L.push([id,o])}
   const q=L.filter(([,o])=>!techo.some(t=>sobreO(t,o.x,o.y))),v=n=>/cofre|baul/.test(n)?3:/piedra_real|roca|escombro/.test(n)?0:1;if(q.length>max)q.sort((a,b)=>v(b[1].n)-v(a[1].n)||T.medida(b[1].n)[0]*b[1].s-T.medida(a[1].n)[0]*a[1].s);return new Set(q.slice(0,max).map(a=>a[0]))};
@@ -445,7 +452,7 @@ function contorno(n){if(conMem.has(n))return conMem.get(n);const p=T.pieza(n),[w
   if(p&&p.r.ok){const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d',{willReadFrequently:true});g.imageSmoothingQuality='high';g.drawImage(p.r.bm,p.x,p.y,p.a,p.b,1,1,W-2,H-2);const d=g.getImageData(0,0,W,H).data,v=new Float32Array(W*H);for(let k=0;k<v.length;k++)v[k]=d[k*4+3]/255;for(let i=0;i<W;i++)v[i]=v[(H-1)*W+i]=0;for(let j=0;j<H;j++)v[j*W]=v[j*W+W-1]=0;
     let me=null,ma=0;for(const q of curvas(v,W,H,.5,(i,j)=>[(i-.5)/(W-2)-.5,(j-.5)/(H-2)-.5],.035,.02)){let a=0;for(let i=0,j=q.length-1;i<q.length;j=i++)a+=q[j][0]*q[i][1]-q[i][0]*q[j][1];if(Math.abs(a)>ma&&q[0]===q[q.length-1]){ma=Math.abs(a);me=q}}if(me&&ma/2>.12)r=me.slice(0,-1).slice(0,40);conMem.set(n,r)}return r}
 const margen=n=>{const[w,h]=T.medida(n);return Math.max(.03,Math.min(.14,Math.min(w,h)*.2))};
-const nomSuelto=n=>{const m=T.mias[n];if(m)return String(m.nombre).slice(0,40);if(/cofre/.test(n))return/tesoro/.test(n)?'Cofre con tesoro':'Cofre';const t=n.replace(/^(objeto|cosa|mazmorra|castillo|pueblo|galaxia|cueva|cultivo)_/,'').replace(/_real(_\d+)?$/,'').replace(/_(horizontal|vertical|al_reves)/g,'').replace(/_/g,' ').replace(/\bbaul\b/,'baúl').replace(/\blena\b/,'leña');return t[0].toUpperCase()+t.slice(1)};
+const nomSuelto=n=>{if(T.X[n])return T.X[n].nombre.slice(0,40);const m=T.mias[n];if(m)return String(m.nombre).slice(0,40);if(/cofre/.test(n))return/tesoro/.test(n)?'Cofre con tesoro':'Cofre';const t=n.replace(/^(objeto|cosa|mazmorra|castillo|pueblo|galaxia|cueva|cultivo)_/,'').replace(/_real(_\d+)?$/,'').replace(/_(horizontal|vertical|al_reves)/g,'').replace(/_/g,' ').replace(/\bbaul\b/,'baúl').replace(/\blena\b/,'leña');return t[0].toUpperCase()+t.slice(1)};
 const ABRE=n=>/cofre_cerrado|objeto_baul/.test(n)&&T.P['mazmorra_cofre_tesoro']?'mazmorra_cofre_tesoro':null;
 /* un dibujo por pieza (y otro si va al revés); la mesa los guarda y no los vuelve a subir */
 T.claveSuelto=(n,f,noche)=>n+(f?'|r':'')+(noche?'|n'+noche:'')+'|2';

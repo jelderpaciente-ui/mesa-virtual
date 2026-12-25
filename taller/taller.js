@@ -7,7 +7,7 @@ let sel=new Set(),pun=null,db=null,assets=null,downloads=null,sample=null,mapas=
 const lee=(k,d)=>{try{return localStorage.getItem('taller.'+k)??d}catch{return d}},pone=(k,v)=>{try{localStorage.setItem('taller.'+k,v)}catch{}};
 const PRE=/^(objeto|cosa|galaxia|castillo|mazmorra|pueblo|cueva|cultivo|edificio_vacio|edificio|liquido|muro|lago)_/;
 const TIL={pequeno:'pequeño',pequena:'pequeña',arana:'araña',rinon:'riñón',otono:'otoño',lena:'leña',telarana:'telaraña',bano:'baño',sueno:'sueño',rio:'río',craneo:'cráneo',baul:'baúl',sillon:'sillón',acido:'ácido',arbol:'árbol',pocion:'poción',jarron:'jarrón',carcel:'cárcel',salon:'salón',buho:'búho',futon:'futón',magico:'mágico',medica:'médica',energia:'energía',tuberia:'tubería',vagon:'vagón',marmol:'mármol',cana:'caña',maiz:'maíz',monton:'montón',oceanico:'oceánico',selvatico:'selvático',volcanico:'volcánico',toxico:'tóxico',adoquin:'adoquín',espantapajaros:'espantapájaros',botiquin:'botiquín',satelite:'satélite',cabana:'cabaña',desertico:'desértico'};
-const lindo=n=>{if(n==="macizo")return"Roca maciza";const s=n.replace(PRE,'').replace(/_real/,'').split('_').map(p=>TIL[p]||p).join(' ');return s[0].toUpperCase()+s.slice(1)};
+const lindo=n=>{if(T.X[n])return T.X[n].nombre;if(n==="macizo")return"Roca maciza";const s=n.replace(PRE,'').replace(/_real/,'').split('_').map(p=>TIL[p]||p).join(' ');return s[0].toUpperCase()+s.slice(1)};
 
 /* ---- avisos y diálogos ---- */
 let tav; const avisa=(t,ms=4500)=>{$('avi').textContent=t;$('avi').hidden=false;clearTimeout(tav);tav=setTimeout(()=>$('avi').hidden=true,ms)};
@@ -124,10 +124,10 @@ grupo('mm',v=>{O.modoM=v;for(const q of $('mh').children)q.classList.remove('on'
 grupo('sm',v=>{if(v==='tod'){T.E.base=O.suelo;T.limpiaSuelo();T.sucio.add('meta');guarda();pinta();avisa('Cambié el suelo de fondo de todo el mapa.',2500);O.modoS='pin';[...$('sm').children].forEach((q,i)=>q.classList.toggle('on',!i))}else O.modoS=v});
 grupo('ll',v=>O.liq=v);grupo('lm',v=>O.modoL=v);
 let D;const mini=i=>{const c=D.mc,e=el('i');e.style.backgroundPosition=`${-(i%c)*D.mt}px ${-Math.floor(i/c)*D.mt}px`;return e};
-const foto=n=>{const m=T.mias[n];if(m){const e=el('i',{className:'pro'});e.style.backgroundImage=`url("${T.blob(m.blob)}")`;return e}return mini(T.S[n]?T.S[n][1]:T.P[n][7])};
+const foto=n=>{if(T.X[n]){const e=el('i',{className:'pro'});e.style.backgroundImage=`url("${T.urlX(n)}")`;if(T.X[n].suelo)e.style.backgroundSize='200%';return e}const m=T.mias[n];if(m){const e=el('i',{className:'pro'});e.style.backgroundImage=`url("${T.blob(m.blob)}")`;return e}return mini(T.S[n]?T.S[n][1]:T.P[n][7])};
 const CATS=[['objeto','Muebles y vajilla'],['cosa','Libros, armas y tesoros'],['bosque','Bosque y camino'],['pueblo','Pueblo'],['edificio','Edificios vacíos'],['castillo','Castillo'],['mazmorra','Mazmorra'],['cueva','Cueva'],['cultivo','Cultivos'],['galaxia','Galaxia lejana'],['liquido','Líquidos sueltos'],['muro','Paredes sueltas'],['mia','Mis piezas']];
-const catDe=n=>T.mias[n]?'mia':/_real/.test(n)?'bosque':n.startsWith('lago_')?'liquido':n.split('_')[0];
-function lista(){const q=T.sinT($('bus').value||''),c=$('cat').value,L=$('lis');L.replaceChildren();const ns=[...Object.keys(T.mias).filter(n=>T.mias[n].tipo!=='suelo'),...Object.keys(T.P)].filter(n=>q?q.split('_').every(t=>T.sinT(T.mias[n]?.nombre||n).includes(t)):catDe(n)===c);
+const catDe=n=>T.X[n]?T.X[n].cat:T.mias[n]?'mia':/_real/.test(n)?'bosque':n.startsWith('lago_')?'liquido':n.split('_')[0];
+function lista(){const q=T.sinT($('bus').value||''),c=$('cat').value,L=$('lis');L.replaceChildren();const ns=[...Object.keys(T.mias).filter(n=>T.mias[n].tipo!=='suelo'),...Object.keys(T.P)].filter(n=>q?q.split('_').every(t=>T.sinT(T.mias[n]?.nombre||(T.X[n]?T.X[n].nombre+' '+n:n)).includes(t)):c==='nueva'?!!T.X[n]:catDe(n)===c);if(c==='nueva'&&!q)ns.sort((a,b)=>T.X[b].n-T.X[a].n);
   $('subir').hidden=!(c==='mia'&&!q&&assets);
   if(!ns.length)L.append(el('p',{textContent:q?'No hay piezas con ese nombre.':assets?'Sube un PNG sin fondo y aparecerá aquí.':'Aquí no se pueden subir piezas.',style:'grid-column:1/-1'}));
   const f=document.createDocumentFragment();for(const n of ns.slice(0,600)){const b=el('button',{title:T.mias[n]?T.mias[n].nombre:lindo(n)},foto(n),T.mias[n]?T.mias[n].nombre:lindo(n));b.dataset.n=n;b.classList.toggle('on',n===O.pieza);f.append(b)}L.append(f)}
@@ -257,7 +257,9 @@ $('cen').onclick=async()=>{if(ctl){ctl.abort();return}const t=$('ped').value.tri
   ctl=null;$('cen').textContent='Construir'};
 
 /* ---- arranque ---- */
-(async()=>{D=await(await fetch('piezas.json')).json();T.P=D.piezas;T.PLANOS=D.planos;T.S={macizo:[5,D.suelos.roca_de_cueva[1]],...D.suelos};Pincel.arranca();
+(async()=>{D=await(await fetch('piezas.json')).json();T.P=D.piezas;T.PLANOS=D.planos;T.S={macizo:[5,D.suelos.roca_de_cueva[1]],...D.suelos};
+  const xl=await fetch('extra/lista.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null);if(T.ponExtras(xl)){for(const c of xl.categorias||[])if(!CATS.some(q=>q[0]===c[0]))CATS.splice(-1,0,[String(c[0]),String(c[1])]);if(Object.values(T.X).some(x=>!x.suelo))CATS.splice(-1,0,['nueva','Recién agregadas'])}
+  Pincel.arranca();
   $('cat').append(...CATS.map(([v,t])=>el('option',{value:v,textContent:t})));$('mat').append(...T.materiales().map(m=>{const b=el('button',{},mini(T.P['muro_'+m+'_esquina_abajo_derecha'][7]),lindo(m));b.dataset.n=m;b.classList.toggle('on',m===O.mat);return b}));listaSuelos();ayuda();aberturas();talla();
   T.E=T.nuevo({nombre:'Taller de mapas',base:'cueva'});encuadra();cuadro();T.alCambiar();
   const C=window.TALLER_CLAUDE||window.claude,us=n=>C?C.use(n).catch(()=>null):Promise.resolve(null);
