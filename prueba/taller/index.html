@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Taller de mapas</title>
+<meta name="claude:search" content="Editor de mapas de D&D vistos desde arriba. Se pintan suelos, se arrastran paredes, lagos, ríos y lava que se unen solos, y se colocan más de mil piezas realistas de mazmorra, pueblo, bosque, cueva, taberna y nave espacial. Claude puede construir en el mismo mapa y se exporta como imagen. Parecido a Inkarnate, Dungeondraft o Canvas of Kings.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- GUÍA PARA CLAUDE (desde el chat). Los mapas viven en la base de datos de este artefacto:
+ mapas/{id} = {nombre,w,h,base,noche}  (casillas; base = suelo de fondo)
+ Para construir en un mapa: db_write set en mapas/{id}/pedidos/{cualquier-id} con {nota:"qué hiciste", acciones:[...]}.
+ La página lo ejecuta al abrir ese mapa, avisa con la nota y borra el pedido. Las acciones son las de GUIA en este archivo.
+ Para ver qué hay: mapas/{id}/capas/{suelo|muros|liq|obj}; obj.d = {id:[pieza,x,y,giro,tamaño,espejo,altura,orden]}. -->
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--fondo:#0d2523;--panel:#153835;--alto:#1f4b46;--linea:#2f625c;--tinta:#edf5ef;--suave:#a9c8bf;--fuego:#ff8038;--sobre:#241005}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--fondo);color:var(--tinta);font:500 16px/1.4 "Alegreya Sans",system-ui,sans-serif;overflow:hidden;display:grid;grid-template:56px minmax(0,1fr)/76px minmax(0,1fr) 336px;grid-template-areas:"t t t" "h m p"}
+button,input,select,textarea{font:inherit;color:inherit}
+button{background:var(--alto);border:1px solid var(--linea);border-radius:8px;min-height:40px;padding:0 12px;cursor:pointer}
+button:hover{background:#28605a}button:disabled{opacity:.4;cursor:default}
+button.on{background:var(--fuego);border-color:var(--fuego);color:var(--sobre);font-weight:700}
+:focus-visible{outline:3px solid #ffd2b0;outline-offset:1px}
+input:not([type=range],[type=checkbox]),select,textarea{background:var(--fondo);border:1px solid var(--linea);border-radius:8px;min-height:42px;padding:6px 10px;width:100%}
+input[type=range]{accent-color:var(--fuego);width:100%;min-height:28px}input[type=checkbox]{accent-color:var(--fuego);width:20px;height:20px;margin:0}
+h2{font-size:21px;font-weight:800;margin:0 0 10px;line-height:1.1}p{margin:0 0 10px;color:var(--suave)}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;display:block}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+#top{grid-area:t;display:flex;align-items:center;gap:8px;padding:0 12px;background:var(--panel);border-bottom:1px solid var(--linea)}
+#nom{font-size:20px;font-weight:800;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:none;border-color:transparent;padding:0 8px}
+#top .ic{width:42px;padding:0;display:grid;place-items:center;flex:none}
+#top .g{flex:1}#est{color:var(--suave);font-size:14px;white-space:nowrap}
+#noc{display:flex;align-items:center;gap:6px;width:130px;font-size:15px}
+#noc input{flex:1}
+</style>
+<header id="top">
+ <button id="nom" title="Tus mapas">Taller de mapas</button>
+ <button class="ic" id="des" title="Deshacer (Ctrl+Z)" aria-label="Deshacer"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+ <button class="ic" id="reh" title="Rehacer (Ctrl+Y)" aria-label="Rehacer"><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+ <button class="ic on" id="rej" title="Cuadrícula (G)" aria-label="Cuadrícula"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 9.3h16M4 14.6h16M9.3 4v16M14.6 4v16"/></svg></button>
+ <button class="ic" id="ver" title="Ver paredes, agua y terreno difícil (Z)" aria-label="Ver zonas de juego"><svg viewBox="0 0 24 24"><path d="M2 12s3.600-7 10-7 10 7 10 7-3.600 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+ <button class="ic" id="ima" title="Imán a la cuadrícula (I)" aria-label="Imán"><svg viewBox="0 0 24 24"><path d="M5 4v8a7 7 0 0 0 14 0V4h-4.500v8a2.500 2.500 0 0 1-5 0V4zM5 8h4.500M14.500 8H19"/></svg></button>
+ <button class="ic" id="cab" title="Ver todo el mapa (0)" aria-label="Ver todo"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+ <label id="noc">Noche<input type="range" id="noche" min="0" max="100" value="0" aria-label="Oscuridad"></label>
+ <span class="g"></span><span id="est" role="status"></span>
+ <button id="volver" hidden>Volver a la mesa</button><button id="exp">Descargar</button><button id="pon" class="on" hidden>Poner en la mesa</button><claude-share></claude-share>
+</header>
+<style>
+#her{grid-area:h;background:var(--panel);border-right:1px solid var(--linea);padding:8px 6px;display:flex;flex-direction:column;gap:6px;overflow:auto}
+#her button{padding:7px 0 5px;min-height:60px;font-size:14px;line-height:1.1;display:grid;justify-items:center;gap:3px;background:none;border-color:transparent;flex:none}
+#her button:hover{background:var(--alto)}#her button.on{background:var(--fuego)}
+#her #hc{margin-top:auto;border-color:var(--fuego)}
+</style>
+<nav id="her" aria-label="Herramientas">
+ <button data-h="sel" class="on" title="V"><svg viewBox="0 0 24 24"><path d="m5 3 14 8-6.500 1.500L9 19z"/></svg>Mover</button>
+ <button data-h="pie" title="P"><svg viewBox="0 0 24 24"><path d="M12 3 4 7v10l8 4 8-4V7zM4 7l8 4 8-4M12 11v10"/></svg>Piezas</button>
+ <button data-h="mur" title="W"><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zM3 9.700h18M3 14.300h18M9 5v4.700M15 9.700v4.600M9 14.300V19"/></svg>Paredes</button>
+ <button data-h="sue" title="S"><svg viewBox="0 0 24 24"><path d="M14 4l6 6-8 8H6v-6zM4 21h16"/></svg>Suelo</button>
+ <button data-h="liq" title="A"><svg viewBox="0 0 24 24"><path d="M3 8c3-3 6 3 9 0s6 3 9 0M3 13c3-3 6 3 9 0s6 3 9 0M3 18c3-3 6 3 9 0s6 3 9 0"/></svg>Lagos</button>
+ <button data-h="bor" title="E"><svg viewBox="0 0 24 24"><path d="m8 20-5-5L13 5l7 7-8 8zM8 10l7 7M12 20h9"/></svg>Borrar</button>
+ <button data-h="cla" id="hc" title="C"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M5.600 5.600l12.800 12.800M18.400 5.600 5.600 18.400"/></svg>Claude</button>
+</nav>
+<style>
+#mesa{grid-area:m;position:relative;overflow:hidden;touch-action:none;background:#091b19}
+#mesa canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#ayu{position:absolute;left:12px;bottom:12px;background:#0d2523e6;border-radius:8px;padding:6px 12px;font-size:15px;color:var(--suave);pointer-events:none;max-width:calc(100% - 24px)}
+#bar{position:absolute;display:flex;gap:4px;background:var(--panel);border:1px solid var(--linea);border-radius:10px;padding:4px;transform:translate(-50%,0)}
+#bar button{min-height:38px;padding:0 9px;font-size:15px;background:none;border-color:transparent}#bar button:hover{background:var(--alto)}
+#avi{position:absolute;top:14px;left:50%;transform:translateX(-50%);background:var(--fuego);color:var(--sobre);font-weight:700;padding:9px 16px;border-radius:10px;max-width:min(560px,90%);z-index:3}
+</style>
+<main id="mesa"><canvas id="c" tabindex="0" aria-label="Mapa"></canvas><canvas id="c2" style="pointer-events:none"></canvas>
+ <div id="bar" hidden><button data-b="gira">Girar</button><button data-b="mas">Más grande</button><button data-b="menos">Más chico</button><button data-b="espejo">Voltear</button><button data-b="sube">Subir</button><button data-b="baja">Bajar</button><button data-b="copia">Copiar</button><button data-b="quita">Quitar</button></div>
+ <div id="avi" role="alert" hidden></div><div id="ayu"></div></main>
+<style>
+#pan{grid-area:p;background:var(--panel);border-left:1px solid var(--linea);display:flex;flex-direction:column;overflow:hidden}
+#pan section{padding:14px;overflow:auto;flex:1;display:flex;flex-direction:column}
+#pan section>*{flex:none}
+.fila{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.fila button{flex:1 1 auto}
+.lab{display:grid;gap:2px;margin-bottom:10px;color:var(--suave)}
+.chk{display:flex;gap:10px;align-items:center;min-height:36px}
+.rej{display:grid;grid-template-columns:repeat(auto-fill,minmax(70px,1fr));gap:6px;align-content:start;grid-auto-rows:max-content}
+.rej button{padding:3px 2px 5px;min-height:0;display:grid;justify-items:center;gap:2px;font-size:13px;line-height:1.05;overflow:hidden;content-visibility:auto;contain-intrinsic-size:70px 100px;background:#43564c;border-color:transparent;align-content:start;overflow-wrap:anywhere}
+.rej button:hover{background:#597163}.rej button.on{background:var(--fuego)}
+.rej i{width:64px;height:64px;background-image:url(p/mini.webp);flex:none}.rej i.pro{background-size:contain;background-repeat:no-repeat;background-position:center}
+#s-pie{overflow:hidden!important}#s-pie .rej{flex:1 1 0!important;overflow:auto;padding-right:2px}
+</style>
+<aside id="pan">
+<section id="s-sel"><h2>Mover y girar</h2><p>Toca una pieza para elegirla. Arrastra sobre un espacio vacío para elegir varias.</p>
+ <p><b>R</b> gira, <b>+</b> y <b>−</b> cambian el tamaño, <b>F</b> voltea, <b>Ctrl+D</b> copia, <b>Supr</b> quita. Las flechas mueven poquito.</p>
+ <p>La rueda del ratón acerca y aleja. Para pasear por el mapa, arrastra con el botón derecho o con la barra espaciadora. En el teléfono, usa dos dedos.</p>
+ <div id="uno" hidden><h2 id="unon"></h2><label class="lab">Giro<input type="range" id="ur" min="0" max="359"></label><label class="lab">Tamaño<input type="range" id="us" min="20" max="400"></label><label class="lab">Al jugar en la mesa<select id="ut"><option value="">Automático</option><option value="l">Se pasa libre</option><option value="d">Terreno difícil</option><option value="t">No se puede pasar</option><option value="m">Pared, tapa la vista</option></select></label></div></section>
+<section id="s-pie" hidden><div class="fila" style="flex-wrap:nowrap;margin-bottom:8px"><select id="cat" aria-label="Grupo de piezas"></select><input id="bus" type="search" placeholder="Buscar" aria-label="Buscar pieza"></div>
+ <div style="display:grid;grid-template-columns:1fr 1fr;gap:0 12px"><label class="lab" style="margin:0">Tamaño<input type="range" id="ps" min="20" max="400" value="100"></label><label class="lab" style="margin:0">Giro<input type="range" id="pr" min="0" max="359" value="0"></label></div>
+ <label class="chk"><input type="checkbox" id="pa">Girar al azar cada una</label>
+ <div id="subir" hidden><div class="fila"><button id="sp">Subir pieza</button><button id="ss">Subir suelo</button></div><input type="file" id="arch" accept="image/png,image/webp,image/jpeg" hidden></div>
+ <div class="rej" id="lis"></div></section>
+<section id="s-mur" hidden><h2>Paredes</h2><div class="fila" id="mm"><button data-v="sala" class="on">Cuarto</button><button data-v="lin">Línea</button></div>
+ <div class="fila" id="mh"><button data-v="p">Puerta</button><button data-v="a">Paso</button><button data-v="v">Ventana</button><button data-v="r">Rota</button><button data-v="x">Tapar hueco</button></div>
+ <label class="lab">Esquinas<select id="me"><option value="">Rectas</option><option value="c">Redondas</option><option value="d">Cortadas en diagonal</option></select></label>
+ <label class="lab">Suelo del cuarto<select id="msu"></select></label><h2>Material</h2><div class="rej" id="mat"></div></section>
+<section id="s-sue" hidden><h2>Suelo</h2><div class="fila" id="sm"><button data-v="pin" class="on">Pincel</button><button data-v="rec">Rectángulo</button><button data-v="tod">Todo el mapa</button></div>
+ <label class="lab">Grosor del pincel<input type="range" id="sg" min="1" max="12" value="4"></label><p><b>Para una cueva:</b> pinta Roca maciza y luego talla adentro con Cueva. Las paredes de roca salen solas.</p><div class="rej" id="sul"></div></section>
+<section id="s-liq" hidden><h2>Agua y lava</h2><div class="fila" id="ll"><button data-v="agua" class="on">Agua</button><button data-v="lava">Lava</button><button data-v="acido">Ácido</button></div>
+ <div class="fila" id="lm"><button data-v="lago" class="on">Lago</button><button data-v="rio">Río</button><button data-v="quita">Secar</button></div>
+ <label class="lab">Grosor del lago<input type="range" id="lg" min="1" max="4" value="1"></label>
+ <p>Arrastra y las orillas se acomodan solas. Si llevas un río hasta el borde de un lago, se conecta.</p><p>Los charcos y lagos ya hechos están en Piezas, grupo Líquidos sueltos.</p></section>
+<section id="s-bor" hidden><h2>Borrar</h2><label class="lab">Tamaño<input type="range" id="bg" min="1" max="10" value="2"></label>
+ <label class="chk"><input type="checkbox" id="b-objetos" checked>Piezas</label><label class="chk"><input type="checkbox" id="b-paredes" checked>Paredes</label><label class="chk"><input type="checkbox" id="b-liquidos">Agua y lava</label><label class="chk"><input type="checkbox" id="b-suelo">Suelo pintado</label></section>
+<section id="s-cla" hidden><h2>Pídeselo a Claude</h2>
+ <div id="cno"><p>Aquí no se puede hablar con Claude. Escríbele en el chat: también puede construir en este mapa.</p></div>
+ <div id="clo" hidden><label class="lab">Qué construimos<textarea id="cq" rows="3" placeholder="Una taberna de madera con barra y seis mesas"></textarea></label><div class="fila"><button id="cco" class="on">Copiar para Claude</button></div><label class="lab">Respuesta de Claude<textarea id="cpe" rows="4"></textarea></label><div class="fila"><button id="ccn">Construir</button></div><p>Pega lo copiado en un chat con Claude y trae aquí su respuesta. Un solo Deshacer lo quita.</p></div>
+ <div id="csi" hidden><label class="lab" for="ped">Qué construimos<textarea id="ped" rows="5" placeholder="Una taberna de madera con barra, seis mesas con comida y una bodega al fondo"></textarea></label>
+ <div class="fila"><button id="zon">Marcar dónde</button><button id="cen" class="on">Construir</button></div>
+ <label class="chk"><input type="checkbox" id="mej" checked>Pensarlo con más calma</label>
+ <p>Usa tu cuenta de Claude. Si no te gusta, un solo Deshacer lo quita.</p></div>
+ <div id="clog" aria-live="polite"></div></section>
+</aside>
+<style>
+dialog{background:var(--panel);color:var(--tinta);border:1px solid var(--linea);border-radius:14px;padding:20px;width:min(560px,94vw);max-height:88vh;overflow:auto}
+dialog::backdrop{background:#04100fc0}
+.mp{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}.mp button:first-child{flex:1;text-align:left;min-height:48px}
+.mp small{color:var(--suave);font-size:14px}.mp button.on small{color:inherit}
+.tres{display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px}
+#clog div{border-top:1px solid var(--linea);padding:10px 0}
+@media(max-width:820px){#pon{position:sticky;right:0;z-index:2;box-shadow:-10px 0 14px #0009}body{grid-template:52px minmax(0,1fr) 38vh 64px/minmax(0,1fr);grid-template-areas:"t" "m" "p" "h"}
+#her{flex-direction:row;border:0;padding:4px;overflow-x:auto;gap:2px}#her button{flex:1 1 0;min-width:48px;min-height:54px;font-size:13px}#her #hc{margin:0}
+#pan{border:0;border-top:1px solid var(--linea)}#top{gap:4px;padding:0 6px;overflow-x:auto}#top>*{flex:none}#top .g,#ayu,#est{display:none}#nom{max-width:130px}#bar{flex-wrap:wrap;width:min(330px,96%)}}
+</style>
+<dialog id="dm"><h2>Tus mapas</h2><div id="lm2"></div><h2 style="margin-top:18px">Mapa nuevo</h2>
+ <div class="tres"><label class="lab">Nombre<input id="nn" maxlength="60"></label><label class="lab">Ancho<input id="nw" type="number" min="6" max="100" value="30"></label><label class="lab">Alto<input id="nh" type="number" min="6" max="100" value="22"></label></div>
+ <label class="lab">Suelo de fondo<select id="nb"></select></label><div class="fila"><button id="cre" class="on">Crear</button><button id="abr">Abrir un archivo</button><button data-cierra>Cerrar</button></div><input type="file" id="arj" accept=".json,application/json" hidden></dialog>
+<dialog id="dp"><h2>Poner en la mesa</h2><p>Llega con su cuadrícula ajustada a la escala del tablero.</p><p id="pq"></p><label class="chk"><input type="checkbox" id="pmu" checked>Paredes, puertas y ventanas</label><label class="chk"><input type="checkbox" id="pna" checked>Nadie atraviesa las paredes, tampoco los enemigos</label><label class="chk"><input type="checkbox" id="pag" checked>Agua donde pintaste agua</label><label class="chk"><input type="checkbox" id="pdi" checked>Obstáculos y terreno difícil</label><label class="chk"><input type="checkbox" id="pmo" checked>Objetos sueltos: los mueves en la mesa</label><label class="chk"><input type="checkbox" id="pos">Mapa oscuro: los jugadores solo ven lo alumbrado</label><label class="chk"><input type="checkbox" id="pnu">Ponerlo como un mapa aparte</label><p id="pm" role="status"></p><div class="fila"><button id="ps2" class="on">Poner</button><button data-cierra>Cancelar</button></div></dialog>
+<dialog id="de"><h2>Descargar el mapa</h2><label class="lab">Calidad<select id="eq"></select></label><label class="lab">Formato<select id="ef"><option value="jpg">JPG, pesa menos</option><option value="png">PNG, calidad completa</option></select></label>
+ <label class="chk"><input type="checkbox" id="er">Con cuadrícula</label><div class="fila" style="margin-top:12px"><button id="eo" class="on">Descargar</button><button data-cierra>Cerrar</button></div><p id="em"></p></dialog>
+<dialog id="dq"><h2 id="dqt"></h2><p id="dqp"></p><input id="dqi" hidden aria-label="Nombre"><div class="fila" style="margin-top:12px"><button id="dqs" class="on">Sí</button><button data-cierra>Cancelar</button></div></dialog>
+<script src="pincel.js"></script>
+<script src="motor.js"></script>
+<script src="local.js"></script>
+<script src="taller.js"></script>
+</body></html>
