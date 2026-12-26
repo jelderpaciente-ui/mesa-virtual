@@ -57,8 +57,15 @@ function pon(capa,k,v){
   const c=T.E[capa],a=c[k]; if(v===undefined)v=null; if(igual(a??null,v)) return;
   if(v===null) delete c[k]; else c[k]=v;
   if(tx) tx.push([capa,k,a??null,v]);
-  T.sucio.add(capa); mancha(capa,k,a==='macizo'||v==='macizo');
+  T.sucio.add(capa); mancha(capa,k,a==='macizo'||v==='macizo'); toco(capa,k,a,v);
 }
+/* zonas del mapa que cambiaron desde el último dibujo: la pantalla solo repinta eso */
+T.tocado={l:[]};
+function toco(capa,k,a,v){const t=T.tocado,une=(c,x,y,m)=>{const q=t[c];if(q){q[0]=Math.min(q[0],x-m);q[1]=Math.min(q[1],y-m);q[2]=Math.max(q[2],x+m);q[3]=Math.max(q[3],y+m)}else t.l.push(t[c]=[x-m,y-m,x+m,y+m])};
+  if(capa==='suelo')une('suelo',k%1000/2,Math.floor(k/1000)/2,a==='macizo'||v==='macizo'||T.E.base==='macizo'?5:3);
+  else if(capa==='muros'){const[x,y]=k.split(',').map(Number);une('muros',x+.5,y+.5,4)}
+  else if(capa==='liq'){const[i,j]=k.slice(1).split(',').map(Number);une('liq',i*2+1,j*2+1,6)}
+  else for(const o of[a,v])if(o){const[w,h]=T.med(o),tr=o.p||T.comoTrazos&&T.comoTrazos(o).length,l=T.luz(o.n),R=Math.hypot(w,h)*o.s/2+(tr?2:.6)+(l?l[1]*Math.max(1,o.s)*1.3:0);if(tr)t.trazo=1;if(t.l.length>60)une('obj',o.x,o.y,R);else t.l.push([o.x-R,o.y-R,o.x+R,o.y+R])}}
 const GL=()=>typeof Pincel!=='undefined'&&Pincel.vivo; T.GL=GL;
 function mancha(capa,k,maciza){ // qué parte del terreno hay que volver a dibujar
   if(capa==='suelo'){const x=+k%1000,y=Math.floor(k/1000);if(typeof Pincel!=='undefined'){Pincel.ensucia('suelo');if(maciza||T.E.base==='macizo'){Pincel.ensucia('muros');ensucia(x,y,7);return}}ensucia(x,y)}
@@ -196,15 +203,15 @@ function poli(x,y,R){ // hasta dónde llega la luz antes de topar con una pared
   if(!GL())return null;const k=Pincel.campos(),F=Pincel.F,M=Pincel.M;if(poliV!==k.ver||polis.E!==T.E){polis.clear();polis.E=T.E;poliV=k.ver}const id=x+','+y+','+R;let p=polis.get(id);if(p)return p;p=[];const s=(a,b)=>{const i=Math.floor((b+M)*F),j=Math.floor((a+M)*F);return i>=0&&j>=0&&i<k.h&&j<k.w&&k.luz[i*k.w+j]};
   for(let q=0;q<120;q++){const a=q/120*6.2832,c=Math.cos(a),e=Math.sin(a);let d=0;while(d<.6&&s(x+c*d,y+e*d))d+=.1;if(d>=.6)d=.1;else for(;d<R;d+=.12)if(s(x+c*d,y+e*d)){d+=.34;break}p.push([x+c*Math.min(d,R),y+e*Math.min(d,R)])}
   if(polis.size>600)polis.clear();polis.set(id,p);return p}
-function luzMapa(g,W,H,v,luces,n){
+function luzMapa(g,W,H,v,luces,n,hay){
   const f=3,a=Math.ceil(W/f),b=Math.ceil(H/f),z=v.z/f,mez=(p,q)=>Math.round(p+(q-p)*Math.pow(n,.8));for(const c of[auxN,auxB])if(c.width!==a||c.height!==b){c.width=a;c.height=b}
-  if(!n&&!luces.length)return;const N=auxN.getContext('2d'),B=auxB.getContext('2d');N.globalCompositeOperation='source-over';N.fillStyle=`rgb(${mez(luces.length?238:255,20)},${mez(luces.length?236:255,26)},${mez(luces.length?240:255,58)})`;N.fillRect(0,0,a,b);B.globalCompositeOperation='source-over';B.fillStyle='#000';B.fillRect(0,0,a,b);N.globalCompositeOperation=B.globalCompositeOperation='lighter';
+  if(!n&&!hay)return;const N=auxN.getContext('2d'),B=auxB.getContext('2d');N.globalCompositeOperation='source-over';N.fillStyle=`rgb(${mez(hay?238:255,20)},${mez(hay?236:255,26)},${mez(hay?240:255,58)})`;N.fillRect(0,0,a,b);B.globalCompositeOperation='source-over';B.fillStyle='#000';B.fillRect(0,0,a,b);N.globalCompositeOperation=B.globalCompositeOperation='lighter';
   for(const l of luces){const R=l[2]*1.25,cx=(l[0]-v.x)*z,cy=(l[1]-v.y)*z,q=R*z;if(cx+q<0||cy+q<0||cx-q>a||cy-q>b)continue;const p=poli(l[0],l[1],R);
     for(const[c,al]of[[N,l[4]*(.12+.88*n)],[B,l[4]*(.09+.14*n)*(l[5]?.45:1)]]){const gr=c.createRadialGradient(cx,cy,0,cx,cy,q);for(const[t,e]of[[0,1],[.18,.78],[.42,.38],[.7,.12],[1,0]])gr.addColorStop(t,`rgba(${l[3]},${al*e})`);c.fillStyle=gr;c.beginPath();if(p)p.forEach((o,i)=>c[i?'lineTo':'moveTo']((o[0]-v.x)*z,(o[1]-v.y)*z));else c.arc(cx,cy,q,0,7);c.fill()}}
   g.save();g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.globalCompositeOperation='multiply';g.drawImage(auxN,0,0,a*f,b*f);g.globalCompositeOperation='lighter';g.drawImage(auxB,0,0,a*f,b*f);g.restore()}
 /* v:{x,y,z}  esquina superior izquierda en casillas y píxeles por casilla */
 T.dibuja=(g,W,H,v,op={})=>{
-  const E=T.E,z=v.z,X=x=>Math.round((x-v.x)*z),Y=y=>Math.round((y-v.y)*z); let pend=0;
+  const E=T.E,z=v.z,X=x=>Math.round((x-v.x)*z+1e-4),Y=y=>Math.round((y-v.y)*z+1e-4); let pend=0;
   g.save(); g.beginPath(); g.rect(X(0),Y(0),X(E.w)-X(0),Y(E.h)-Y(0)); g.clip();
   g.fillStyle='#0b0c0c'; g.fillRect(X(0),Y(0),X(E.w)-X(0),Y(E.h)-Y(0));
   g.imageSmoothingEnabled=true; g.imageSmoothingQuality='high';
@@ -223,8 +230,8 @@ T.dibuja=(g,W,H,v,op={})=>{
   else if(Object.keys(E.liq).length) for(let j=Math.floor(y0/2)-1;j*2<y1;j++)for(let i=Math.floor(x0/2)-1;i*2<x1;i++) for(const n of T.losas(i,j)){
     const [w,h]=T.medida(n); losa(n,i*2+1-w/2,j*2+1-h/2,w,h); const l=T.luz(n); if(l) luces.push([i*2+1,j*2+1,l[1],l[2],.75])}
   // objetos
-  const vis=[],k1={}; let k=0; for(const id in E.obj){const o=E.obj[id];k++;if(op.sin&&op.sin.has(id))continue;const [w,h]=T.med(o),R=Math.hypot(w,h)*o.s/2+.5;
-    if(o.x+R<x0||o.x-R>x1||o.y+R<y0||o.y-R>y1){const l=T.luz(o.n);if(l&&E.noche&&o.x+6>x0&&o.x-6<x1&&o.y+6>y0&&o.y-6<y1)luces.push([o.x,o.y,l[1]*o.s,l[2],1]);continue} const vt=T.comoTrazos?T.comoTrazos(o):[];if(vt.length){for(const v of vt)vis.push([v.z??T.altura(v.n),k1[v.n+'|'+(v.z??'')+'|'+(v.o||0)]??=k,id,v,w,h]);continue}vis.push([o.z??T.altura(o.n),T.esTira(o)?(k1[o.n+'|'+(o.z??'')+'|'+(o.o||0)]??=k):k,id,o,w,h])}
+  const vis=[],k1={}; let k=0; for(const id in E.obj){const o=E.obj[id];k++;if(op.sin&&op.sin.has(id))continue;const [w,h]=T.med(o),R=Math.hypot(w,h)*o.s/2+.5,vt=T.comoTrazos?T.comoTrazos(o):[],kv=vt.map(v=>k1[v.n+'|'+(v.z??'')+'|'+(v.o||0)]??=k),kt=!vt.length&&T.esTira(o)?(k1[o.n+'|'+(o.z??'')+'|'+(o.o||0)]??=k):k;
+    if(o.x+R<x0||o.x-R>x1||o.y+R<y0||o.y-R>y1){const l=T.luz(o.n);if(l&&(E.noche||op.region)&&o.x+6>x0&&o.x-6<x1&&o.y+6>y0&&o.y-6<y1)luces.push([o.x,o.y,l[1]*o.s,l[2],1]);continue} if(vt.length){vt.forEach((v,i)=>vis.push([v.z??T.altura(v.n),kv[i],id,v,w,h]));continue}vis.push([o.z??T.altura(o.n),kt,id,o,w,h])}
   vis.sort((a,b)=>a[0]-b[0]||(a[3].o||0)-(b[3].o||0)||a[1]-b[1]);
   const uno=q=>{const o=q[3],p=T.pieza(o.n); if(!p)return; const l=T.luz(o.n); if(l)luces.push([o.x,o.y,l[1]*Math.sqrt(o.s),l[2],1]);
     if(!p.r.ok){pend++;return} T.sello(g,p,(o.x-v.x)*z,(o.y-v.y)*z,o.r,o.s,o.f,z,q[0]>0&&!l&&!T.mias[o.n]?.sinSombra?(q[0]>3?.42:q[0]===2?.035:Math.min(.17,.07+.05*Math.min(q[4],q[5])*o.s)):0)};
@@ -244,7 +251,7 @@ T.dibuja=(g,W,H,v,op={})=>{
       for(let i=0;i<n;i++){const a=a0+d*(i+.5)/n;tira(cx+Math.cos(a)*.5,cy+Math.sin(a)*.5,a+Math.PI/2,.785/n*1.35,i*.785/n*q)}return}
     losa(t[0],x,y,1,1,o,o,q,q)}
   for(;i<vis.length;i++) i=varios(i);
-  luzMapa(g,W,H,v,luces,E.noche/100);
+  T.huboLuces=luces.length>0;luzMapa(g,W,H,v,luces,E.noche/100,op.luz??luces.length>0);
   if(op.rejilla){g.strokeStyle='rgba(0,0,0,.26)';g.lineWidth=Math.max(1,z/70);g.beginPath();
     for(let x=Math.ceil(x0);x<=x1;x++){const p=X(x)+.5;g.moveTo(p,Y(y0));g.lineTo(p,Y(y1))} for(let y=Math.ceil(y0);y<=y1;y++){const p=Y(y)+.5;g.moveTo(X(x0),p);g.lineTo(X(x1),p)} g.stroke()}
   g.restore(); return pend;

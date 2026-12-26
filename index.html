@@ -2637,21 +2637,38 @@ button:active:not(:disabled){transform:scale(.97)}
   }
   const outQ = /* @__PURE__ */ new Map();
   let outT = 0;
-  function qChg(m, except, fogKey, dmOnly) {
-    outQ.set(m.col + "/" + m.id + "|" + (except || "") + "|" + (fogKey || "") + "|" + (dmOnly ? 1 : 0), { m, except, fogKey, dmOnly });
-    if (!outT) outT = setTimeout(flushQ, 12);
+  let outU = -1e9;
+  function qChg(col, id, campos, except, fogKey, dmOnly) {
+    const k = col + "/" + id + "|" + (except || "") + "|" + (fogKey || "") + "|" + (dmOnly ? 1 : 0), e = outQ.get(k);
+    if (e) {
+      if (!campos) e.f = null;
+      else if (e.f) for (const c of campos) e.f.add(c);
+    } else outQ.set(k, { col, id, f: campos && new Set(campos), except, fogKey, dmOnly });
+    if (!outT) outT = setTimeout(flushQ, Math.max(0, 14 - (performance.now() - outU)));
   }
   function flushQ() {
     outT = 0;
+    outU = performance.now();
     const q = [...outQ.values()];
     outQ.clear();
+    if (!conns.size) return;
+    // el valor se lee al enviar: siempre sale el ultimo
+    for (const e of q) {
+      const d = (store[e.col] || {})[e.id];
+      e.m = { t: "chg", col: e.col, id: e.id, op: d ? "set" : "delete", data: d || null };
+      if (d && e.f) {
+        const p = {};
+        for (const c of e.f) if (d[c] !== void 0) p[c] = d[c];
+        e.u = { t: "chg", col: e.col, id: e.id, op: "u", data: p };
+      }
+    }
     for (const [pk, c] of conns) {
       const l = [];
       for (const e of q) {
         if (e.except && e.except === pk) continue;
         if (e.fogKey && !c.fogs.has(e.fogKey)) continue;
         if (e.dmOnly && !c.dm) continue;
-        l.push(e.m);
+        l.push(c.pv && e.u || e.m);
       }
       if (l.length === 1) send(c.conn, l[0]);
       else if (l.length) send(c.conn, { t: "batch", l });
@@ -2659,9 +2676,78 @@ button:active:not(:disabled){transform:scale(.97)}
   }
   function afterHostChange(col, id, op, data, except) {
     if (isOwnPath(col) || privada(col)) return;
-    const type = op === "delete" ? "removed" : "chg";
-    const m = { t: "chg", col, id, op, data: op === "delete" ? null : store[col][id] };
-    qChg(m, except, col === "fogs" ? id : null, col === "lib");
+    qChg(col, id, op === "update" && data ? Object.keys(data) : null, except, col === "fogs" ? id : null, col === "lib");
+  }
+  /* Las imagenes salen en trozos y nunca llenan el tubo: los movimientos pasan entre medio. */
+  const colas = /* @__PURE__ */ new WeakMap(), TROZO = 49152;
+  function porPartes(conn, n, hace) {
+    let q = colas.get(conn);
+    if (!q) colas.set(conn, q = { l: [], on: false, lim: 131072, v: 0 });
+    q.l.push({ i: 0, n, hace });
+    if (!q.on) bombea(conn, q);
+  }
+  async function bombea(conn, q) {
+    q.on = true;
+    let v = 0;
+    while (q.l.length && conn.open) {
+      // se turnan la mas antigua y la que menos le falta
+      let e = q.l[0];
+      if (v++ & 1) for (const o of q.l) if (o.n - o.i < e.n - e.i) e = o;
+      enviaImg(conn, e.hace(e.i++));
+      if (e.i >= e.n) q.l.splice(q.l.indexOf(e), 1);
+      await hueco(conn, q);
+    }
+    if (!conn.open) q.l.length = 0;
+    q.on = false;
+  }
+  function tuboImg(conn, llega) {
+    try {
+      const dc = conn.peerConnection.createDataChannel("img", { negotiated: true, id: 77 });
+      dc.binaryType = "arraybuffer";
+      dc.onmessage = (e) => {
+        try {
+          const n = new DataView(e.data).getUint32(0), m = JSON.parse(new TextDecoder().decode(new Uint8Array(e.data, 4, n)));
+          m.buf = e.data.slice(4 + n);
+          llega(m);
+        } catch (er) {
+          console.warn("img", er);
+        }
+      };
+      conn.img = dc;
+    } catch (e) {
+    }
+  }
+  function enviaImg(conn, m) {
+    const dc = conn.img;
+    if (!dc || dc.readyState !== "open" || !m.buf) return send(conn, m);
+    const { buf, ...x } = m, h = new TextEncoder().encode(JSON.stringify(x)), o = new Uint8Array(4 + h.length + buf.byteLength);
+    new DataView(o.buffer).setUint32(0, h.length);
+    o.set(h, 4);
+    o.set(new Uint8Array(buf), 4 + h.length);
+    try {
+      dc.send(o);
+    } catch (e) {
+      send(conn, m);
+    }
+  }
+  async function hueco(conn, q) {
+    const dc = conn.img && conn.img.readyState === "open" ? conn.img : conn.dataChannel;
+    if (!dc || dc.bufferedAmount < q.lim) return;
+    const a0 = dc.bufferedAmount, t0 = performance.now();
+    dc.bufferedAmountLowThreshold = q.lim / 3 | 0;
+    await new Promise((r) => {
+      const fin = () => {
+        clearTimeout(t);
+        dc.removeEventListener("bufferedamountlow", fin);
+        dc.removeEventListener("close", fin);
+        r();
+      }, t = setTimeout(fin, 1500);
+      dc.addEventListener("bufferedamountlow", fin);
+      dc.addEventListener("close", fin);
+    });
+    const v = Math.max(0, a0 - dc.bufferedAmount) / Math.max(1, performance.now() - t0);
+    q.v = q.v ? q.v * 0.7 + v * 0.3 : v;
+    q.lim = Math.min(1048576, Math.max(98304, q.v * 90));
   }
   const rules = { ok: (col) => WRITE_CLIENT.includes(col) };
   const db = {
@@ -2750,6 +2836,7 @@ button:active:not(:disabled){transform:scale(.97)}
       send(hostConn, { t: "w", r, ...w });
     });
   }
+  let hostPas = false;
   const assetCache = /* @__PURE__ */ new Map();
   const assetWait = /* @__PURE__ */ new Map();
   const assetParts = /* @__PURE__ */ new Map();
@@ -2768,8 +2855,11 @@ button:active:not(:disabled){transform:scale(.97)}
         acks.set(r, { res, rej, t: setTimeout(() => {
           acks.delete(r);
           rej(new Error("timeout"));
-        }, 6e4) });
-        send(hostConn, { t: "putasset", r, id, buf, type });
+        }, 3e5) });
+        if (hostPas && buf.byteLength > TROZO) {
+          const n = Math.ceil(buf.byteLength / TROZO);
+          porPartes(hostConn, n, (i) => ({ t: "pas", r, id, i, n, type, buf: buf.slice(i * TROZO, (i + 1) * TROZO) }));
+        } else send(hostConn, { t: "putasset", r, id, buf, type });
       });
       return { id, url: "/_blob/" + id, sizeBytes: buf.byteLength, contentType: type };
     },
@@ -2961,6 +3051,8 @@ button:active:not(:disabled){transform:scale(.97)}
     if (!m || info.ocupada) return;
     if (m.t === "hello") {
       if (!m.v2) return;
+      info.pv = !!m.pv;
+      if (info.pv && !conn.img) tuboImg(conn, (x) => info.ok && hostMsg(info, x));
       const nom = nomLimpio(m.nom), k = nomLlave(nom);
       if (!k) return no("nombre");
       const a = cuentas()[k];
@@ -3026,7 +3118,7 @@ button:active:not(:disabled){transform:scale(.97)}
     applyLocal("cuentas", info.cta, "update", { ult: Date.now() });
     conns.set(conn.peer, info);
     peersMap.set(conn.peer, { presence: {} });
-    send(conn, { t: "init", uid: a.id, nom: a.nom, nueva, mis: store["jug/" + a.id] || {}, data: snapshotFor(info.dm), dm: info.dm, dms: dmList(), you: conn.peer, peers: [...peersMap].map(([peer2, v]) => ({ peer: peer2, presence: v.presence })) });
+    send(conn, { t: "init", pas: 1, uid: a.id, nom: a.nom, nueva, mis: store["jug/" + a.id] || {}, data: snapshotFor(info.dm), dm: info.dm, dms: dmList(), you: conn.peer, peers: [...peersMap].map(([peer2, v]) => ({ peer: peer2, presence: v.presence })) });
     firePeers();
     bcast({ t: "pres", peer: conn.peer, p: {} });
     sendDms();
@@ -3087,17 +3179,33 @@ button:active:not(:disabled){transform:scale(.97)}
           send(conn, { t: "asset", id: m.id, missing: true });
           return;
         }
-        const B = a.buf, CH = 262144;
-        if (!B || B.byteLength <= CH * 1.5) {
-          send(conn, { t: "asset", id: m.id, buf: B, type: a.type });
+        const B = a.buf;
+        if (!B || B.byteLength <= TROZO) {
+          porPartes(conn, 1, () => ({ t: "asset", id: m.id, buf: B, type: a.type }));
           return;
         }
-        const n = Math.ceil(B.byteLength / CH);
-        for (let i = 0; i < n; i++) {
-          send(conn, { t: "asp", id: m.id, i, n, type: a.type, buf: B.slice(i * CH, (i + 1) * CH) });
-          if (i % 8 === 7) await new Promise((r) => setTimeout(r, 15));
-        }
+        const n = Math.ceil(B.byteLength / TROZO);
+        porPartes(conn, n, (i) => ({ t: "asp", id: m.id, i, n, type: a.type, buf: B.slice(i * TROZO, (i + 1) * TROZO) }));
       });
+      return;
+    }
+    if (m.t === "pas") {
+      const n = m.n | 0, i = m.i | 0;
+      if (n < 1 || n > 4e3 || i < 0 || i >= n || !m.buf) return;
+      const S1 = info.sube = info.sube || /* @__PURE__ */ new Map();
+      let a = S1.get(m.id);
+      if (!a) {
+        if (S1.size > 40) return;
+        S1.set(m.id, a = { p: new Array(n), got: 0, n });
+      }
+      if (i < a.n && !a.p[i]) {
+        a.p[i] = m.buf;
+        a.got++;
+      }
+      if (a.got === a.n) {
+        S1.delete(m.id);
+        new Response(new Blob(a.p)).arrayBuffer().then((ab) => putAsset(m.id, ab, m.type)).then(() => send(conn, { t: "ack", r: m.r }));
+      }
       return;
     }
     if (m.t === "putasset") {
@@ -3124,6 +3232,8 @@ button:active:not(:disabled){transform:scale(.97)}
         }
       }
       send(conn, { t: "ack", r: m.r, err });
+      const dv = err && !isOwnPath(col) && !privada(col) && READ_ALL.includes(col) && (store[col] || {})[id];
+      if (dv && (col !== "fogs" || info.fogs.has(id))) send(conn, { t: "chg", col, id, op: "set", data: dv });
       return;
     }
   }
@@ -3327,7 +3437,9 @@ button:active:not(:disabled){transform:scale(.97)}
           c.on("open", () => {
             clearTimeout(timeout);
             myPeerKey = peer.id;
-            send(c, { t: "hello", v2: 1, nom: cred.nom });
+            tuboImg(c, (m) => clientMsg(m, () => {
+            }));
+            send(c, { t: "hello", v2: 1, pv: 1, nom: cred.nom });
             const callado = setTimeout(() => {
               if (!done) {
                 done = true;
@@ -3402,6 +3514,11 @@ button:active:not(:disabled){transform:scale(.97)}
     if (m.t === "init") {
       myPeerKey = m.you || myPeerKey;
       if (m.uid) myId = m.uid;
+      hostPas = !!m.pas;
+      for (const id of assetWait.keys()) {
+        assetParts.delete(id);
+        send(hostConn, { t: "getasset", id });
+      }
       if (m.nom) cred.nom = m.nom;
       traeMio(m);
       isDmRole = !!m.dm;
@@ -3441,8 +3558,9 @@ button:active:not(:disabled){transform:scale(.97)}
         } else if (m.init) notify(m.col, "removed", m.id, null);
       } else {
         const had = m.id in c;
-        c[m.id] = m.data;
-        notify(m.col, had ? "modified" : "added", m.id, m.data);
+        if (m.op === "u" && !had) return;
+        c[m.id] = m.op === "u" ? { ...c[m.id], ...m.data } : m.data;
+        notify(m.col, had ? "modified" : "added", m.id, c[m.id]);
       }
       return;
     }
@@ -4433,7 +4551,7 @@ function scene() {
 const isDM = () => S.me.dm;
 const dmView = () => S.me.dm && !S.asPlayer;
 let db = null, room = null, assets = null, user = null;
-let dirty = true, uiDirty = true, loaded = false;
+let dirty = true, dirtyP = false, uiDirty = true, loaded = false, IMGV = 0, VISV = 0;
 const pend = /* @__PURE__ */ new Map(), timers = {}, inflight = /* @__PURE__ */ new Set();
 let dragKey = null, dragSet = null, tsN = 0;
 const pathOf = (k) => k.startsWith("lib/") && !S.me.dm ? "data/users/" + S.me.id + k.slice(3) : k;
@@ -4466,7 +4584,7 @@ function stepTW(ts) {
       d.y += dy * a;
     }
   }
-  dirty = true;
+  dirtyP = true;
 }
 function kidsOf(k) {
   const r = [];
@@ -4671,7 +4789,11 @@ function save(col, id, patch, opt) {
   }
   if (VJ.size && !libre && (col === "pcs" || col === "npcs") && ("x" in patch || "y" in patch || "rot" in patch)) pisaCubierta(col + "/" + id, num(cur.x, 0), num(cur.y, 0), num(cur.rot, 0));
   if ((fdx || fdy) && !cur.bar) followKids(col + "/" + id, fdx, fdy, (opt.depth || 0) + 1);
-  dirty = true;
+  if (!isNew && (col === "pcs" || col === "npcs" || col === "fx" || col === "draw")) dirtyP = true;
+  else {
+    dirty = true;
+    if (col === "scenes" || col === "world") S._cv = (S._cv || 0) + 1;
+  }
   if (!opt.slow) uiDirty = true;
   if (!db) return;
   const k = col + "/" + id;
@@ -4766,6 +4888,7 @@ function del(col, id) {
 }
 function ingest(col, snap) {
   let ch = false;
+  if (col === "scenes" || col === "world") S._cv = (S._cv || 0) + 1;
   if (col === "scenes") MAC.clear();
   for (const c of snap.docChanges()) {
     const id = c.doc.id, k = col + "/" + id;
@@ -4808,7 +4931,7 @@ function ingest(col, snap) {
           break;
         }
         Object.assign(old, nd);
-        dirty = true;
+        dirtyP = true;
         if (oth) uiDirty = true;
         continue;
       }
@@ -4963,6 +5086,7 @@ function getImg(key, src) {
     const plain = (u) => {
       im.onload = () => {
         e.ok = true;
+        IMGV++;
         dirty = true;
       };
       im.onerror = () => {
@@ -4982,6 +5106,7 @@ function getImg(key, src) {
           bm.naturalHeight = bm.height;
           e.im = bm;
           e.ok = true;
+        IMGV++;
           dirty = true;
         }).catch(() => plain(u));
       } else plain(u);
@@ -5190,8 +5315,11 @@ async function setMapFromFile(file, sid) {
   }
   save("scenes", sid, patch);
 }
+let FOGV = 0;
 const FM = /* @__PURE__ */ new Map(), fogSub = /* @__PURE__ */ new Set(), fogTimer = {};
 function fogReset(id) {
+  FOGV++;
+  VISV++;
   if (id) FM.delete(id);
   else FM.clear();
 }
@@ -5237,6 +5365,8 @@ function loadFog() {
       e.x.fillStyle = "#000";
       e.x.fillRect(0, 0, e.c.width, e.c.height);
       e.ready = true;
+      FOGV++;
+      VISV++;
       dirty = true;
       continue;
     }
@@ -5248,6 +5378,8 @@ function loadFog() {
       e.x.clearRect(0, 0, e.c.width, e.c.height);
       e.x.drawImage(im, 0, 0, e.c.width, e.c.height);
       e.ready = true;
+      FOGV++;
+      VISV++;
       dirty = true;
     };
     im.src = cur;
@@ -5261,7 +5393,11 @@ function covered(x, y) {
   const l = toLocal(m.s, x, y);
   const px = clamp(Math.floor(l.x / e.fk), 0, e.c.width - 1), py = clamp(Math.floor(l.y / e.fk), 0, e.c.height - 1);
   try {
-    return e.x.getImageData(px, py, 1, 1).data[3] > 140;
+    if (!e.cd || e.cv !== FOGV) {
+      e.cd = e.x.getImageData(0, 0, e.c.width, e.c.height).data;
+      e.cv = FOGV;
+    }
+    return e.cd[(py * e.c.width + px) * 4 + 3] > 140;
   } catch (er) {
     return false;
   }
@@ -5279,7 +5415,9 @@ function paintFog(id, x, y, r, mode) {
   c.arc(mx, my, mr, 0, 7);
   c.fill();
   c.globalCompositeOperation = "source-over";
-  dirty = true;
+  FOGV++;
+      VISV++;
+      dirty = true;
 }
 function paintFogRect(id, a, b, mode) {
   const e = FM.get(id), m = S.scenes.get(id);
@@ -5296,7 +5434,9 @@ function paintFogRect(id, a, b, mode) {
   c.closePath();
   c.fill();
   c.globalCompositeOperation = "source-over";
-  dirty = true;
+  FOGV++;
+      VISV++;
+      dirty = true;
 }
 function fogCommit(id) {
   clearTimeout(fogTimer[id]);
@@ -5323,6 +5463,8 @@ function fogFill(id, cover) {
     c.fillRect(0, 0, e.c.width, e.c.height);
   }
   e.ready = true;
+  FOGV++;
+  VISV++;
   dirty = true;
   fogCommit(id);
 }
@@ -6225,13 +6367,14 @@ function updateDark(id, m, LT) {
   mx.drawImage(e.L, 0, 0);
   mx.drawImage(e.V, 0, 0);
   mx.globalCompositeOperation = "source-over";
-  e.vdata = vx.getImageData(0, 0, W, H).data;
+  e.vdata = null;
 }
 function seenAt(x, y) {
   const m = mapAt(x, y);
   if (!m || !m.s.dark) return true;
   const e = DK.get(m.id);
-  if (!e || !e.vdata) return false;
+  if (!e || !e.sig) return false;
+  if (!e.vdata) e.vdata = e.vx.getImageData(0, 0, e.W, e.H).data;
   const l = toLocal(m.s, x, y), px = clamp(Math.floor(l.x / e.fk), 0, e.W - 1), py = clamp(Math.floor(l.y / e.fk), 0, e.H - 1);
   return e.vdata[(py * e.W + px) * 4 + 3] > 70;
 }
@@ -6962,6 +7105,10 @@ const LITE = (() => {
   if (o === "1") return true;
   if (o === "0") return false;
   try {
+    if (localStorage.getItem("vtt_auto") === "1") return true;
+    const gl = document.createElement("canvas").getContext("webgl"), dbg = gl && gl.getExtension("WEBGL_debug_renderer_info"), tar = gl ? String(dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : "") : "software";
+    if (gl && gl.getExtension("WEBGL_lose_context")) gl.getExtension("WEBGL_lose_context").loseContext();
+    if (/swiftshader|llvmpipe|software|basic render/i.test(tar)) return true;
     const coarse = window.matchMedia && matchMedia("(pointer:coarse)").matches, small = Math.min(screen.width, screen.height) <= 900;
     return !!(coarse && small) || navigator.deviceMemory && navigator.deviceMemory <= 2 || navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2;
   } catch (e) {
@@ -6974,14 +7121,15 @@ try {
   if (typeof j === "number" && isFinite(j)) uiGlass = Math.min(1, Math.max(0.3, j));
 } catch (e) {
 }
+const RN = { B: null, B2: null, key: "", k: 0, sx: 0, sy: 0, it: new Map(), pr: null, tb: 30, tz: 0, nd: 0, td: 0, ov: 0, falta: false, tp: "", dm: 1, z: 0 };
 function applyGlass() {
   const r = document.documentElement.style;
   r.setProperty("--ga", uiGlass);
-  r.setProperty("--gb", LITE || uiGlass >= 0.98 ? "0px" : "12px");
+  r.setProperty("--gb", LITE || RN.lento || uiGlass >= 0.98 ? "0px" : "12px");
 }
 applyGlass();
 const FXQ = LITE ? 0.5 : 1, Nq = (n) => Math.max(3, Math.ceil(n * FXQ));
-const cv = $("#cv"), cx = cv.getContext("2d");
+const cv = $("#cv"), cx = cv.getContext("2d", { alpha: false });
 let DPR = 1, CW = 300, CH = 300;
 let DPM = 1;
 function resize() {
@@ -7113,7 +7261,7 @@ function drawTok(c, it, t, z) {
   if (d.shp === "free") {
     if (d.an && drawRob(c, it, w)) ;
     else if (im && d.vel) drawVelas(c, it, im, w, h);
-    else if (im) c.drawImage(im, -w / 2, -h / 2, w, h);
+    else if (im) c.drawImage(mip(im, w * mipK()), -w / 2, -h / 2, w, h);
     else {
       c.fillStyle = rgba(kc, 0.35);
       c.strokeStyle = kc;
@@ -7130,20 +7278,20 @@ function drawTok(c, it, t, z) {
     shapePath(c, dd);
     c.clip();
     if (im) {
-      const ia = im.naturalWidth / im.naturalHeight, ta = w / h;
+      const i2 = mip(im, Math.max(w, h * (im.naturalWidth || im.width) / Math.max(1, im.naturalHeight || im.height)) * mipK()), iw = i2.naturalWidth || i2.width, ih = i2.naturalHeight || i2.height, ia = iw / ih, ta = w / h;
       let sw, sh, sx, sy;
       if (ia > ta) {
-        sh = im.naturalHeight;
+        sh = ih;
         sw = sh * ta;
-        sx = (im.naturalWidth - sw) / 2;
+        sx = (iw - sw) / 2;
         sy = 0;
       } else {
-        sw = im.naturalWidth;
+        sw = iw;
         sh = sw / ta;
         sx = 0;
-        sy = (im.naturalHeight - sh) / 2;
+        sy = (ih - sh) / 2;
       }
-      c.drawImage(im, sx, sy, sw, sh, -w / 2, -h / 2, w, h);
+      c.drawImage(i2, sx, sy, sw, sh, -w / 2, -h / 2, w, h);
     } else {
       let tc = TKG.get(kc);
       if (!tc) {
@@ -7444,27 +7592,208 @@ function getMaps() {
   MPD = dv;
   return list;
 }
-function render(t) {
-  const c = cx;
+/* ---------- pintado por zonas ---------- */
+/* RN.B guarda, del tama\xF1o de la pantalla, los mapas, la cuadr\xEDcula y todo lo que est\xE1 quieto. En cada cuadro solo se
+   copia y repinta la zona donde algo se mueve. "dirty" repinta toda la pantalla (encima de la capa); "dirtyP", solo esas zonas. */
+const QUIETO = 380;
+const MIP = new WeakMap();
+/* copia reducida de una imagen grande que se dibuja chica: se hace una vez y ahorra mucho en cada cuadro */
+function mip(im, w) {
+  const W = im.naturalWidth || im.width;
+  if (!(W > 96) || !(w > 1) || w * 2 > W) return im;
+  const n = Math.min(5, Math.floor(Math.log2(W / w)));
+  let a = MIP.get(im);
+  if (!a) MIP.set(im, a = []);
+  while (a.length < n) {
+    const p = a.length ? a[a.length - 1] : im, c = document.createElement("canvas"), pw = p.naturalWidth || p.width, ph = p.naturalHeight || p.height;
+    c.width = Math.max(1, Math.round(pw / 2));
+    c.height = Math.max(1, Math.round(ph / 2));
+    const g = c.getContext("2d");
+    g.imageSmoothingQuality = "high";
+    g.drawImage(p, 0, 0, c.width, c.height);
+    a.push(c);
+  }
+  return a[n - 1];
+}
+const mipK = () => DPR * S.view.z;
+/* cambia la nitidez sin rehacer nada: reduce la capa que ya est\xE1 hecha */
+function ajusta(q) {
+  const v = RN.B, z = S.view.z;
+  DPM = q;
+  resize();
+  const W = cv.width, H = cv.height, k = DPR * z;
+  if (v && RN.key && RN.z === z) {
+    RN.B = capaN(W, H);
+    RN.B2 = capaN(W, H);
+    RN.B.g.imageSmoothingQuality = "medium";
+    RN.B.g.drawImage(v.c, 0, 0, W, H);
+    RN.sx = Math.round(RN.sx / RN.k * k);
+    RN.sy = Math.round(RN.sy / RN.k * k);
+    RN.k = RN.k1 = k;
+  }
+  RN.pr = null;
+  RN.aj = true;
+  render(performance.now() / 1e3, true);
+  RN.aj = false;
+}
+function cajaIt(it, z, gs) {
+  const d = it.d;
+  if (it.col === "draw") {
+    if (d.t === "pen") {
+      let a = 1e12, b = 1e12, e = -1e12, f = -1e12;
+      for (const q of Array.isArray(d.pts) ? d.pts : []) {
+        a = Math.min(a, q[0]);
+        b = Math.min(b, q[1]);
+        e = Math.max(e, q[0]);
+        f = Math.max(f, q[1]);
+      }
+      const m = num(d.w, 4) + 4 / z;
+      return [a - m, b - m, e + m, f + m];
+    }
+    const r = Math.hypot(num(d.x2, 0) - num(d.x, 0), num(d.y2, 0) - num(d.y, 0)) * 1.6 + gs * 2 + 90 / z, x = num(d.x, 0), y = num(d.y, 0);
+    return [x - r, y - r, x + r, y + r];
+  }
+  const x = num(d.x, 0), y = num(d.y, 0), w = num(d.w, gs), h = num(d.h, gs);
+  let r = Math.hypot(w, h) / 2;
+  if (d.an) {
+    const u = w / d.an.W;
+    r = Math.max(r, (Math.hypot(d.an.cw, d.an.ch) / 2 + Math.hypot(d.an.x, d.an.y)) * u);
+  } else if (d.vel) r = Math.max(r, Math.hypot(w * num(d.vel.w, 1), h * num(d.vel.h, 1)) / 2 + Math.hypot(w * num(d.vel.x, 0), h * num(d.vel.y, 0)));
+  if (d.shp === "free" && d.kind === "obj") {
+    r += 5 / z + gs * 0.05;
+    return [x - r, y - r, x + r, y + r];
+  }
+  const fs = clamp(13 / z, gs * 0.14, gs * 0.5), rx = Math.max(r * 1.25, d.nm ? String(d.nm).length * fs * 0.36 + fs : 0);
+  return [x - rx, y - r * 1.55 - fs * 0.5, x + rx, y + r * 1.25 + fs * 2.6];
+}
+const chocan = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+const enAlguna = (a, l) => {
+  for (const b of l) if (a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]) return true;
+  return false;
+};
+/* junta los rect\xE1ngulos que se tocan; si cubren casi todo, devuelve null (= toda la pantalla) */
+function juntaR(l, W, H) {
+  const o = [];
+  for (let r of l) {
+    r = [Math.max(0, Math.floor(r[0]) - 2), Math.max(0, Math.floor(r[1]) - 2), Math.min(W, Math.ceil(r[2]) + 2), Math.min(H, Math.ceil(r[3]) + 2)];
+    if (r[2] <= r[0] || r[3] <= r[1]) continue;
+    for (let i = 0; i < o.length; i++) if (chocan(o[i], r)) {
+      const b = o[i];
+      r = [Math.min(r[0], b[0]), Math.min(r[1], b[1]), Math.max(r[2], b[2]), Math.max(r[3], b[3])];
+      o.splice(i, 1);
+      i = -1;
+    }
+    o.push(r);
+  }
+  let a = 0;
+  for (const r of o) a += (r[2] - r[0]) * (r[3] - r[1]);
+  return o.length > 24 || a > W * H * 0.72 ? null : o;
+}
+function recorta(c, l) {
+  c.beginPath();
+  for (const r of l) c.rect(r[0], r[1], r[2] - r[0], r[3] - r[1]);
+  c.clip();
+}
+const distinto = (s, d) => {
+  let n = 0;
+  for (const q in d) {
+    if (s[q] !== d[q]) return true;
+    n++;
+  }
+  return n !== s.__n;
+};
+const copiaD = (d) => {
+  const s = { ...d };
+  let n = 0;
+  for (const q in d) n++;
+  s.__n = n;
+  return s;
+};
+function siempreVivo(it, turno) {
+  if (it.k === turno) return true;
+  if (it.d.an) {
+    const s = RB.get(it.k);
+    return !!(s && s.viv);
+  }
+  if (it.d.vel || it.d.bar) {
+    const b = BS.get(it.k);
+    return !!(b && (b.p > 0 || b.t && performance.now() - b.t < VELA_ESP));
+  }
+  return false;
+}
+/* mira qu\xE9 cambi\xF3: lo que se mueve sale de la capa fija y vuelve a ella cuando lleva un rato quieto */
+function revisa(now, z, gs, todo, agua) {
+  const st = ST(), tu = st.turn >= 0 && st.init[st.turn] ? st.init[st.turn].tk : null, dm = dmView(), suc = [], viv = agua.slice(), M2 = RN.it, L2 = [L.bg, L.draw, L.toks];
+  RN.v = (RN.v || 0) + 1;
+  let nd = 0;
+  for (const l of L2) for (const it of l) {
+    let e = M2.get(it.k);
+    const nu = !e;
+    if (nu) M2.set(it.k, e = { t: -1e9, dyn: false, hecho: false, vis: true, s: null, box: null, o: 0 });
+    e.v = RN.v;
+    e.it = it;
+    const ch = nu || distinto(e.s, it.d);
+    let vis = true;
+    if (it.col === "npcs" && !dm) vis = ch || e.ve !== VISV ? canSee(it) : e.vis;
+    e.ve = VISV;
+    if (ch) {
+      e.ant = e.box;
+      e.s = copiaD(it.d);
+      e.box = cajaIt(it, z, gs);
+    }
+    if (todo) {
+      e.dyn = siempreVivo(it, tu);
+      e.vis = vis;
+      if (e.dyn) e.t = now;
+      else if (ch && !nu && now - e.t < QUIETO) e.dyn = true;
+    } else {
+      const sv = siempreVivo(it, tu);
+      let mv = ch || vis !== e.vis || sv;
+      if (!mv && !e.dyn && viv.length && enAlguna(e.box, viv)) mv = true;
+      e.vis = vis;
+      if (mv) {
+        e.t = now;
+        if (!e.dyn) {
+          e.dyn = true;
+          if (e.hecho) suc.push(ch && e.ant ? e.ant : e.box);
+        }
+      } else if (e.dyn && now - e.t > QUIETO && !(viv.length && enAlguna(e.box, viv))) {
+        e.dyn = false;
+        suc.push(e.box);
+      }
+    }
+    if (e.dyn) {
+      nd++;
+      if (it.col !== "draw" || true) viv.push(e.box);
+    }
+  }
+  if (M2.size > L.bg.length + L.draw.length + L.toks.length) for (const [k, e] of M2) if (e.v !== RN.v) {
+    M2.delete(k);
+    suc.push(e.box);
+  }
+  RN.nd = nd;
+  return suc;
+}
+/* pinta la capa fija; l = zonas en pixeles (null = toda) */
+function pintaBase(c, l, sx, sy, k, W, H) {
+  const z = S.view.z, gs = gsz(), maps = getMaps(), mapsTool = dmView() && S.tool === "maps", w2 = (r) => [(r[0] + sx) / k, (r[1] + sy) / k, (r[2] + sx) / k, (r[3] + sy) / k], zs = l ? l.map(w2) : [w2([0, 0, W, H])];
+  c.save();
   c.setTransform(1, 0, 0, 1, 0, 0);
+  if (l) recorta(c, l);
   c.fillStyle = BGC;
-  c.fillRect(0, 0, cv.width, cv.height);
-  const z = S.view.z;
-  c.setTransform(DPR * z, 0, 0, DPR * z, -S.view.x * z * DPR, -S.view.y * z * DPR);
-  const gs = gsz(), vx0 = S.view.x, vy0 = S.view.y, vx1 = vx0 + CW / z, vy1 = vy0 + CH / z;
-  const inV = (x, y, r) => x + r >= vx0 && x - r <= vx1 && y + r >= vy0 && y - r <= vy1;
-  MAC.clear();
-  const maps = getMaps();
-  const used = /* @__PURE__ */ new Set(), vis = [], mapsTool = dmView() && S.tool === "maps";
+  c.fillRect(0, 0, W, H);
+  c.setTransform(k, 0, 0, k, -sx, -sy);
+  c.imageSmoothingQuality = "high";
+  const used = /* @__PURE__ */ new Set(), vis = [];
   for (const m of maps) {
     const r = m.r, sc = m.s, b = m.b;
-    if (b.x > vx1 || b.y > vy1 || b.x + b.w < vx0 || b.y + b.h < vy0) continue;
+    if (!enAlguna([b.x, b.y, b.x + b.w, b.y + b.h], zs)) continue;
     vis.push(m);
     c.save();
     mapFrame(c, sc);
     if (sc.hid) c.globalAlpha = 0.5;
     const im = mapImgFor(m.id, sc, r.w * z, used);
-    if (im) c.drawImage(im, 0, 0, r.w, r.h);
+    if (im) c.drawImage(mip(im, r.w * k), 0, 0, r.w, r.h);
     else if (mapSrc(m.id, sc)) {
       c.fillStyle = "#2a2336";
       c.fillRect(0, 0, r.w, r.h);
@@ -7483,14 +7812,7 @@ function render(t) {
     c.restore();
     c.restore();
   }
-  trimImgs(used);
-  {
-    let LT = null;
-    for (const m of vis) if (m.s.dark) {
-      if (!LT) LT = collectLights();
-      updateDark(m.id, m.s, LT);
-    }
-  }
+  if (!l) trimImgs(used);
   if (dmView()) for (const m of vis) {
     const sel2 = m.id === S.cur;
     if (!mapsTool && !sel2) continue;
@@ -7506,17 +7828,216 @@ function render(t) {
     }
   }
   drawZones(c, z, "water");
-  drawEstelas(c);
-  for (const it0 of L.bg) {
-    const it = G0.size && it0.d.mp && G0.has(it0.d.mp) ? { ...it0, d: conMapa(it0.d) } : it0;
-    if (inV(it.d.x, it.d.y, Math.max(num(it.d.w, gs), num(it.d.h, gs))) && canSee(it)) drawTok(c, it, t, z);
-  }
+  const pon = (l2) => {
+    for (const it of l2) {
+      const e = RN.it.get(it.k);
+      if (!e) continue;
+      if (e.dyn) {
+        e.hecho = false;
+        continue;
+      }
+      if (!enAlguna(e.box, zs)) {
+        if (!l) e.hecho = true;
+        continue;
+      }
+      e.hecho = true;
+      if (e.vis) pintaIt(c, it, 0, z);
+    }
+  };
+  pon(L.bg);
   drawZones(c, z, "rough");
-  for (const it of L.draw) {
+  pon(L.draw);
+  pon(L.toks);
+  c.restore();
+}
+function pintaIt(c, it, t, z) {
+  if (it.col === "draw") {
     const o = dOrigin(it.d);
     drawDrawing(c, it.d, z, scAt(o.x, o.y));
+  } else drawTok(c, G0.size && it.d.mp && it.d.lay === "bg" && G0.has(it.d.mp) ? { ...it, d: conMapa(it.d) } : it, t, z);
+}
+const capaN = (w, h) => {
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  return { c, g: c.getContext("2d", { alpha: false }) };
+};
+function render(t, todo = true) {
+  const c = cx, now = performance.now(), z = S.view.z, W = cv.width, H = cv.height, k = DPR * z, sx = Math.round(S.view.x * k), sy = Math.round(S.view.y * k), gs = gsz(), mapsTool = dmView() && S.tool === "maps";
+  const vx0 = sx / k, vy0 = sy / k, vx1 = vx0 + W / k, vy1 = vy0 + H / k, inV = (x, y, r) => x + r >= vx0 && x - r <= vx1 && y + r >= vy0 && y - r <= vy1;
+  MAC.clear();
+  // oscuridad: primero, porque decide qu\xE9 se ve
+  const maps = getMaps(), vis = maps.filter((m) => !(m.b.x > vx1 || m.b.y > vy1 || m.b.x + m.b.w < vx0 || m.b.y + m.b.h < vy0));
+  let LT = null, osc = false;
+  for (const m of vis) if (m.s.dark) {
+    const e = DK.get(m.id);
+    if (e && now - (e.tu || 0) < (e.costo || 0) * 2.2) {
+      osc = true;
+      continue;
+    }
+    if (!LT) LT = collectLights();
+    const s0 = e && e.sig, a = performance.now();
+    updateDark(m.id, m.s, LT);
+    const e2 = DK.get(m.id);
+    if (e2 && e2.sig !== s0) {
+      e2.tu = performance.now();
+      e2.costo = (e2.costo || 0) * 0.6 + (e2.tu - a) * 0.4;
+      VISV++;
+      todo = true;
+    }
   }
-  for (const it of L.toks) if (inV(it.d.x, it.d.y, Math.max(num(it.d.w, gs), num(it.d.h, gs)) + gs) && (it.col === "pcs" || canSee(it))) drawTok(c, it, t, z);
+  if (RN.cvv !== (S._cv || 0)) {
+    RN.cvv = S._cv || 0;
+    VISV++;
+  }
+  // capa fija
+  if (!RN.nd && !dragKey && !VJ.size && RN.ov !== (S._ov || 0)) RN.ov = S._ov || 0;
+  const key = [mapsTool ? 1 : 0, dmView() ? 1 : 0, S.cur, IMGV, S._cv || 0, gs, S._wv || 0, dmView() ? RN.ov : 0, L.bg.length ? 0 : 1, S.me.id, G0.size ? now : 0].join("|");
+  const agua = [];
+  if (BS.size) for (const b of BS.values()) if (b.e && b.e.length) {
+    let a = [1e12, 1e12, -1e12, -1e12];
+    for (const e of b.e) for (const q of [e.A, e.B, e.C]) {
+      const m = e.gs * 5.4 + (e.hw || 0);
+      a = [Math.min(a[0], q[0] - m), Math.min(a[1], q[1] - m), Math.max(a[2], q[0] + m), Math.max(a[3], q[1] + m)];
+    }
+    agua.push(a);
+  }
+  if (!RN.B || RN.B.c.width !== W || RN.B.c.height !== H) {
+    RN.B = capaN(W, H);
+    RN.B2 = capaN(W, H);
+    RN.key = "";
+  }
+  const nueva = RN.key !== key, zoom = RN.k !== k;
+  let estira = false;
+  if (RN.k1 !== k) {
+    RN.k1 = k;
+    RN.zc = now;
+  }
+  // mientras se acerca o aleja se estira la capa; al soltar se rehace n\xEDtida
+  if (!nueva && zoom && now - RN.zc < 130 && k / RN.k < 2.2 && RN.k / k < 2.2) estira = true;
+  if (zoom || nueva) todo = true;
+  if (nueva || zoom && !estira) {
+    if (zoom) for (const e of RN.it.values()) if (e.it) e.box = cajaIt(e.it, z, gs);
+    revisa(now, z, gs, true, agua);
+    const a = performance.now();
+    pintaBase(RN.B.g, null, sx, sy, k, W, H);
+    Object.assign(RN, { key, k, sx, sy, z });
+    RN.tz = performance.now();
+    RN.tb = RN.tb * 0.5 + (RN.tz - a) * 0.5;
+    RN.falta = false;
+  } else {
+    const suc = revisa(now, z, gs, false, agua);
+    if (!estira) {
+      const dx = RN.sx - sx, dy = RN.sy - sy;
+      if (dx || dy) {
+        todo = true;
+        const q = RN.B2;
+        if (Math.abs(dx) < W * 0.8 && Math.abs(dy) < H * 0.8) {
+          q.g.setTransform(1, 0, 0, 1, 0, 0);
+          q.g.drawImage(RN.B.c, dx, dy);
+          RN.B2 = RN.B;
+          RN.B = q;
+          RN.sx = sx;
+          RN.sy = sy;
+          const l = [];
+          if (dx > 0) l.push([0, 0, dx, H]);
+          if (dx < 0) l.push([W + dx, 0, W, H]);
+          if (dy > 0) l.push([0, 0, W, dy]);
+          if (dy < 0) l.push([0, H + dy, W, H]);
+          pintaBase(RN.B.g, l, sx, sy, k, W, H);
+        } else {
+          RN.sx = sx;
+          RN.sy = sy;
+          pintaBase(RN.B.g, null, sx, sy, k, W, H);
+        }
+      }
+      if (suc.length) {
+        const l = juntaR(suc.map((b) => [b[0] * k - sx, b[1] * k - sy, b[2] * k - sx, b[3] * k - sy]), W, H);
+        if (!l || l.length) pintaBase(RN.B.g, l, sx, sy, k, W, H);
+      }
+    } else {
+      RN.falta = true;
+      if (suc.length) RN.key = "";
+    }
+  }
+  if (osc) RN.falta = true;
+  // zonas a repintar
+  const seg = [], ag = (b) => seg.push([b[0] * k - sx, b[1] * k - sy, b[2] * k - sx, b[3] * k - sy]), skeys = selKeys(), viv = [];
+  for (const l of [L.bg, L.draw, L.toks]) for (const it of l) {
+    const e = RN.it.get(it.k);
+    if (!e || !e.dyn) continue;
+    viv.push(e);
+    let b = e.box;
+    if (it.d.anc || it.d.ao || it.d.pt) todo = true;
+    if (skeys.length && skeys.includes(it.k)) b = [b[0] - 44 / z, b[1] - 44 / z, b[2] + 44 / z, b[3] + 44 / z];
+    ag(b);
+  }
+  agua.forEach(ag);
+  for (const it of L.fx) {
+    const p = fxPos(it.d), r = clamp(num(it.d.s, gs * 1.5), 8, 4e3) * 1.6 + 12 / z;
+    if (inV(p.x, p.y, r)) ag([p.x - r, p.y - r, p.x + r, p.y + r]);
+  }
+  for (const a of S.atks) {
+    if (a.sp) {
+      todo = true;
+      break;
+    }
+    const m = a.gs * 5 + a.tr * 2 + 12 / z;
+    ag([Math.min(a.fx, a.tx) - m, Math.min(a.fy, a.ty) - m, Math.max(a.fx, a.tx) + m, Math.max(a.fy, a.ty) + m]);
+  }
+  for (const p of S.peers) {
+    const q = p.presence || {};
+    if (p.isMe) continue;
+    if (Array.isArray(q.m)) todo = true;
+    if (typeof q.x === "number" && typeof q.y === "number") ag([q.x - 4 / z, q.y - 4 / z, q.x + (30 + str(q.n, 24).length * 9) / z, q.y + 34 / z]);
+  }
+  if (act) {
+    const it = act.type === "drag" ? item(act.k) : act.type === "group" ? item(act.prim) : null, o = act.type === "drag" ? { x: act.x0, y: act.y0 } : act.type === "group" ? act.base.get(act.prim) : null;
+    if (it && o) ag([Math.min(o.x, num(it.d.x, 0)) - 210 / z, Math.min(o.y, num(it.d.y, 0)) - 44 / z, Math.max(o.x, num(it.d.x, 0)) + 210 / z, Math.max(o.y, num(it.d.y, 0)) + 30 / z]);
+    else todo = true;
+  }
+  if (S.pings.length || SHOUTS.length || S.bump || mapsTool || S.stamp || S.wd || S.tool !== "select" || S.anchorPick || G0.size) todo = true;
+  const sk = skeys.join() + "|" + S.sel;
+  if (sk !== RN.tp) {
+    RN.tp = sk;
+    todo = true;
+  }
+  let l = null;
+  const cur = juntaR(seg, W, H);
+  if (!todo && cur && RN.pr) l = juntaR(cur.concat(RN.pr), W, H);
+  RN.pr = cur;
+  RN.area = l ? l.reduce((a, r) => a + (r[2] - r[0]) * (r[3] - r[1]), 0) / (W * H) : 1;
+  if (l && !l.length) return;
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.save();
+  if (l) {
+    recorta(c, l);
+    for (const r of l) c.drawImage(RN.B.c, r[0], r[1], r[2] - r[0], r[3] - r[1], r[0], r[1], r[2] - r[0], r[3] - r[1]);
+  } else if (estira) {
+    const e = k / RN.k;
+    c.fillStyle = BGC;
+    c.fillRect(0, 0, W, H);
+    c.imageSmoothingQuality = "low";
+    if (e < 1) {
+      // al alejar, la orilla se rellena con el mapa en chico mientras se rehace la capa
+      c.setTransform(k, 0, 0, k, -sx, -sy);
+      const us = /* @__PURE__ */ new Set();
+      for (const m of vis) {
+        const im = mapImgFor(m.id, m.s, m.r.w * z, us);
+        if (!im) continue;
+        c.save();
+        mapFrame(c, m.s);
+        c.drawImage(mip(im, m.r.w * k / 2), 0, 0, m.r.w, m.r.h);
+        c.restore();
+      }
+      c.setTransform(1, 0, 0, 1, 0, 0);
+    }
+    c.drawImage(RN.B.c, RN.sx * e - sx, RN.sy * e - sy, W * e, H * e);
+  } else c.drawImage(RN.B.c, 0, 0);
+  c.setTransform(k, 0, 0, k, -sx, -sy);
+  c.imageSmoothingQuality = "low";
+  drawEstelas(c);
+  for (const e of viv) if (e.vis && e.box[0] < vx1 && e.box[2] > vx0 && e.box[1] < vy1 && e.box[3] > vy0) pintaIt(c, e.it, t, z);
   drawAnchors(c, z);
   for (const it of L.fx) {
     const d = it.d;
@@ -7541,7 +8062,7 @@ function render(t) {
     if (e && e.ready) {
       c.globalAlpha = dmView() ? 0.5 : 1;
       c.imageSmoothingEnabled = true;
-      c.imageSmoothingQuality = "high";
+      c.imageSmoothingQuality = "low";
       c.drawImage(e.c, 0, 0, r.w, r.h);
     } else if (!dmView()) {
       c.fillStyle = "#000";
@@ -7557,7 +8078,7 @@ function render(t) {
     if (e) {
       c.globalAlpha = dmView() ? 0.68 : 1;
       c.imageSmoothingEnabled = true;
-      c.imageSmoothingQuality = "high";
+      c.imageSmoothingQuality = "low";
       c.drawImage(dmView() ? e.M : e.D, 0, 0, r.w, r.h);
     } else if (!dmView()) {
       c.fillStyle = "#000";
@@ -7570,7 +8091,6 @@ function render(t) {
   drawBump(c, z, performance.now());
   drawPatrols(c, z);
   drawAlerts(c, z);
-  const skeys = selKeys();
   for (const k of skeys) {
     const s2 = item(k);
     if (!s2 || s2.col === "fx") continue;
@@ -7647,7 +8167,6 @@ function render(t) {
       }
     }
   }
-  const now = performance.now();
   S.pings = S.pings.filter((p) => now - p.t0 < 2600);
   for (const p of S.pings) {
     const k = (now - p.t0) / 2600;
@@ -7702,6 +8221,7 @@ function render(t) {
       c.restore();
     }
   }
+  c.restore();
 }
 let DMODE = "cheb";
 try {
@@ -7869,7 +8389,7 @@ function drawGhost(c, z, sc) {
   c.restore();
 }
 function animating() {
-  if (S.pings.length || S.atks.length || SHOUTS.length || S.bump || act || patOn || (S.tool === "attack" || S.tool === "spell") && S.atk.from) return true;
+  if (S.pings.length || S.atks.length || SHOUTS.length || S.bump || act || patOn || (S.tool === "attack" || S.tool === "spell") && S.atk.from) return 2;
   for (const it of L.fx) {
     if (!it.d.hid || dmView()) return true;
   }
@@ -7877,9 +8397,14 @@ function animating() {
   if (stt.turn >= 0 && stt.init.length) return true;
   return false;
 }
+RN.tf = 0;
 let lastAnim = 0, rEma = 4, adSlow = 0, adFast = 0, adT = 0;
 function loop(ts) {
   requestAnimationFrame(loop);
+  const dl = ts - (RN.tl || 0), pinto = RN.pin;
+  RN.tl = ts;
+  RN.pin = false;
+  if (!pinto && dl < 60) RN.base = (RN.base || 17) * 0.95 + dl * 0.05;
   stepTW(ts);
   barcosPaso(ts);
   robPaso(ts);
@@ -7888,37 +8413,49 @@ function loop(ts) {
   if (prevOn) {
     drawPreviews(t);
   }
-  if (!dirty && !animating()) return;
-  const minGap = Math.min(70, Math.max(LITE ? 30 : 0, rEma * 1.6));
-  if (ts - lastAnim < minGap) return;
-  lastAnim = ts;
-  dirty = false;
-  const r0 = performance.now();
-  render(t);
-  rEma = rEma * 0.8 + (performance.now() - r0) * 0.2;
-  if (rEma > (LITE ? 26 : 20)) {
-    adSlow++;
-    adFast = 0;
-  } else if (rEma < 8) {
-    adFast++;
-    adSlow = 0;
-  } else {
-    adSlow = 0;
-    adFast = 0;
+  if (RN.falta && ts - RN.tf > 60 || RN.nd && ts - RN.td > QUIETO + 40) dirtyP = true;
+  const an = animating();
+  if (!dirty && !dirtyP && !an) {
+    if (DPM < 1 && ts - (RN.ta || 0) > 450) {
+      DPM = 1;
+      resize();
+    }
+    return;
   }
-  if (ts - adT > 2500) {
-    if (adSlow > 20 && DPM > 0.56) {
-      DPM = Math.max(0.55, DPM - 0.15);
-      adT = ts;
-      adSlow = 0;
-      resize();
-      render(t);
-    } else if (adFast > 240 && DPM < 1) {
-      DPM = Math.min(1, DPM + 0.15);
-      adT = ts;
-      adFast = 0;
-      resize();
-      render(t);
+  const minGap = Math.min(70, Math.max(LITE ? 15 : 0, rEma * 1.25, !dirty && !dirtyP && an !== 2 ? 30 : 0));
+  if (ts - lastAnim < minGap - 1) return;
+  lastAnim = ts;
+  const todo = dirty || RN.falta;
+  if (dirty || dirtyP) RN.td = ts;
+  dirty = dirtyP = RN.falta = false;
+  RN.tf = ts;
+  const r0 = performance.now();
+  render(t, todo);
+  rEma = rEma * 0.8 + (performance.now() - r0) * 0.2;
+  const fi = pinto ? dl : 1e3;
+  RN.pin = true;
+  RN.ta = ts;
+  if (fi < 220) {
+    RN.fi = (RN.fi || 17) * 0.9 + fi * 0.1;
+    RN.nf = (RN.nf || 0) + 1;
+    if (RN.area > 0.45) {
+      if (DPM > RN.dm + 0.01) ajusta(RN.dm);
+      RN.ng = (RN.ng || 0) + 1;
+    }
+    if (RN.nf > 22 && RN.fi > Math.max(27, (RN.base || 17) * 1.5) && (dirty || dirtyP || an === 2 || todo)) {
+      if (!RN.lento) {
+        RN.lento = true;
+        applyGlass();
+        document.documentElement.classList.add("lento");
+      } else if (RN.ng > 15 && RN.dm > 0.6) {
+        RN.dm = Math.max(0.58, RN.dm - 0.14);
+        ajusta(RN.dm);
+      } else if (RN.dm <= 0.6) lsSet("vtt_auto", "1");
+      RN.nf = RN.ng = 0;
+      RN.fi = 20;
+    } else if (RN.nf > 260 && RN.fi < 18.5 && RN.dm < 1) {
+      RN.dm = Math.min(1, RN.dm + 0.1);
+      RN.nf = 0;
     }
   }
   if (S.tool === "fog" && cursorPos && !act) drawFogCursor();
@@ -11773,7 +12310,7 @@ function colocaCarga(v, it) {
     if (e.g !== void 0) o.rot = g360(p.r + e.g);
   }
   S._ov = (S._ov || 0) + 1;
-  dirty = true;
+  dirtyP = true;
   return true;
 }
 function guardaViaje(v) {
@@ -11878,13 +12415,13 @@ function barcosPaso(ts) {
     const a = now - b.t < VELA_ESP && b.t ? 1 : 0;
     if (b.p !== a) {
       b.p = a ? Math.min(1, b.p + dt / 1100) : Math.max(0, b.p - dt / 1300);
-      dirty = true;
+      dirtyP = true;
     }
     while (b.e && b.e.length && now - b.e[0].t > ESTELA_T) b.e.shift();
     if (b.p || a || b.e && b.e.length) BVIVO = true;
     else if (!VJ.has(k)) BS.delete(k);
   }
-  if (BVIVO) dirty = true;
+  if (BVIVO) dirtyP = true;
 }
 /* ---------- velas y estela ---------- */
 const VELA_ESP = 2600, ESTELA_T = 7e3;
@@ -11928,7 +12465,7 @@ function navega(v, it, now, mov) {
     l0 = Math.min(l0, n);
     l1 = Math.max(l1, n);
   }
-  const es = d.es, ag = !es || es.ag, W = wsk(), mar = (px, py) => !W.water.length || inZone(W.water, px, py) && !inZone(W.fijos, px, py), n = Math.min(12, Math.max(1, Math.round(L2 / (gs * 0.24))));
+  const es = d.es, ag = !es || es.ag, W = wsk(), mar = (px, py) => !W.water.length || inZone(W.water, px, py) && !inZone(W.fijos, px, py), n = Math.min(12, Math.max(1, Math.round(L2 / (gs * 0.34))));
   for (let i = 0; i < n; i++) {
     const t = i / n, cx2 = x - dx * t, cy2 = y - dy * t, P = (e, m) => [cx2 + ux * e - uy * m, cy2 + uy * e + ux * m], A = P(f * 0.6, l0 * 0.62), B = P(f * 0.6, l1 * 0.62), C = P(r * 0.9, (l0 + l1) / 2);
     b.e.push({ t: now - i, D: b.D - L2 * t, ux, uy, A, B, C, hw: (l1 - l0) / 2, gs, a: ag && mar(...A), b: ag && mar(...B), c: ag && mar(...C), M: es && es.m && es.m.length ? es.m.map((q) => {
@@ -12145,10 +12682,10 @@ function drawEstelas(c) {
         const x = P[0] + nx * ab * m, y = P[1] + ny * ab * m;
         if (!seco(x, y)) sello(s, x + nx * z * e.gs * 0.3, y + ny * z * e.gs * 0.3, e.gs * (0.8 + a * 1.25), 0.9 * al * en, g + m * 0.2);
         const x2 = x - nx * m * e.gs * 0.5, y2 = y - ny * m * e.gs * 0.5;
-        if (!LITE && !seco(x2, y2)) sello(s + 2, x2, y2, e.gs * (1.05 + a * 1.2), 0.3 * al * en, g + m * 0.2);
+        if (!LITE && !RN.lento && !seco(x2, y2)) sello(s + 2, x2, y2, e.gs * (1.05 + a * 1.2), 0.3 * al * en, g + m * 0.2);
       }
       if (e.c) {
-        for (const q of LITE ? [z] : [z, -z * 0.6 + (z > 0 ? -0.2 : 0.2)]) {
+        for (const q of LITE || RN.lento ? [z] : [z, -z * 0.6 + (z > 0 ? -0.2 : 0.2)]) {
           const j = q * e.hw * 1.25 * (1 + a * 0.4), x = e.C[0] + nx * j, y = e.C[1] + ny * j;
           if (!seco(x, y)) sello(e.s + 5, x, y, e.gs * (1 + a * 1.1), 0.7 * al * en, g);
         }
@@ -12161,8 +12698,9 @@ function drawEstelas(c) {
 }
 /* las velas salen de su verga hacia adelante */
 function drawVelas(c, it, im, w, h) {
-  const d = it.d, v = d.vel, b = BS.get(it.k), p = b ? b.p : 0, ab = getImg("a" + v.a, "/_blob/" + v.a);
-  if (!p || !ab) return c.drawImage(im, -w / 2, -h / 2, w, h);
+  const d = it.d, v = d.vel, b = BS.get(it.k), p = b ? b.p : 0, ab0 = getImg("a" + v.a, "/_blob/" + v.a), ab = ab0 && mip(ab0, w * num(v.w, 1) * mipK());
+  im = mip(im, w * mipK());
+  if (!p || !ab0) return c.drawImage(im, -w / 2, -h / 2, w, h);
   const W = w * num(v.w, 1), H = h * num(v.h, 1), X = w * num(v.x, 0) - W / 2, Y = h * num(v.y, 0) - H / 2;
   if (p >= 1) return c.drawImage(ab, X, Y, W, H);
   const pa = Array.isArray(v.pa) ? v.pa : [], a0 = c.globalAlpha, q = 1 - Math.pow(1 - p, 2.2);
@@ -12245,7 +12783,7 @@ function hojaRob(an) {
   HOJ.set(k, e = { c: null });
   const im = new Image();
   im.onload = () => {
-    const q = LITE ? 0.6 : 1, cw = Math.floor(im.width / an.co * q), n = an.np + an.na, fi = Math.ceil(n / an.co), ch = Math.floor(im.height / fi * q), c = document.createElement("canvas"), g = c.getContext("2d");
+    const q = LITE ? 0.6 : 1, cw = Math.floor(im.width / an.co * q / 16) * 16, n = an.np + an.na, fi = Math.ceil(n / an.co), ch = Math.floor(im.height / fi * q / 16) * 16, c = document.createElement("canvas"), g = c.getContext("2d");
     c.width = cw * an.co;
     c.height = ch * fi;
     for (let i = 0; i < n; i++) {
@@ -12269,6 +12807,7 @@ function hojaRob(an) {
     e.c = c;
     e.cw = cw;
     e.ch = ch;
+    IMGV++;
     dirty = true;
   };
   im.onerror = () => setTimeout(() => HOJ.delete(k), 15e3);
@@ -12308,13 +12847,13 @@ function robPaso(ts) {
       if (f > 0.02 && f < 0.98) {
         s.ph = (s.ph + dt / 1100) % 1;
         if (s.ph * 2 % 1 < f) s.ph = Math.round(s.ph * 2) / 2 % 1;
-        dirty = true;
+        dirtyP = true;
       }
     }
     const me = s.g ? s.h : num(d.rot, 0), di = dAng(s.r, me);
     if (Math.abs(di) > 0.4) {
       s.r += di * (1 - Math.exp(-dt / (atk ? 60 : 95)));
-      dirty = true;
+      dirtyP = true;
     } else s.r = me;
     if (s.g && !anda && !atk && !ag) {
       // al parar, quien lo movi\xF3 guarda hacia d\xF3nde qued\xF3 mirando
@@ -12328,7 +12867,8 @@ function robPaso(ts) {
         }
       } else if (Math.abs(dAng(num(d.rot, 0), s.h)) < 2 || now - Math.max(s.t, s.fa || 0) > 1600) s.g = false;
     }
-    if (anda || atk || s.g) dirty = true;
+    s.viv = anda || atk || s.g || Math.abs(di) > 0.4 || s.ph * 2 % 1 > 0.02 && s.ph * 2 % 1 < 0.98;
+    if (s.viv) dirtyP = true;
   }
   if (RB.size > 60) for (const k of RB.keys()) if (!item(k)) RB.delete(k);
 }
@@ -12344,8 +12884,8 @@ function drawRob(c, it, w) {
   c.save();
   c.rotate((s.r - num(d.rot, 0)) * Math.PI / 180);
   if (an.fl) c.scale(-1, 1);
-  c.imageSmoothingQuality = "high";
-  c.drawImage(h, i % an.co * e.cw, (i / an.co | 0) * e.ch, e.cw, e.ch, (an.x - an.cw / 2) * u, (an.y - an.ch / 2) * u, an.cw * u, an.ch * u);
+  const hh = mip(h, an.cw * u * mipK() * an.co), hw = hh.width / an.co, hx = e.ch * hw / e.cw;
+  c.drawImage(hh, i % an.co * hw, (i / an.co | 0) * hx, hw, hx, (an.x - an.cw / 2) * u, (an.y - an.ch / 2) * u, an.cw * u, an.ch * u);
   c.restore();
   return true;
 }
@@ -12362,7 +12902,7 @@ function robAtaca(a) {
     s.h = Math.atan2(a.tx - a.fx, -(a.ty - a.fy)) * 180 / Math.PI;
     s.g = true;
   }
-  dirty = true;
+  dirtyP = true;
 }
 /* balas, proyectiles, rayo y golpes: salen de la boca del arma en el mismo cuadro del fogonazo */
 function drawRobAtk(c, z, now, a) {
@@ -14012,7 +14552,7 @@ async function start(hot2) {
       room = r;
       r.onPeers((ch) => {
         S.peers = ch.peers;
-        dirty = true;
+        dirtyP = true;
         const sg = ch.peers.map((p) => p.peer + "|" + (p.presence && p.presence.n) + "|" + (p.presence && p.presence.d) + (p.dm ? 1 : 0)).join();
         if (sg !== S._psg) {
           S._psg = sg;
