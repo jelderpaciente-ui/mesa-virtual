@@ -67,3 +67,9 @@ El paso `casco` usa `borde` (líneas que nadie cruza a pie, salvo por un `puente
 En `3d/`: `nave.py` arma naves con cuartos, puertas y salidas (pide `cairo` y `shapely`); `astros.py` hace las naves, `mitos.py` los barcos de fantasía y `raros.py` los objetos. Orden: `python3 astros.py 20 0`, `python3 mitos.py 20 0`, `python3 raros.py 48 220`, y al final `python3 raros_lista.py`, que también pinta la versión con los motores encendidos (`_on`) y agrega todo con sus reglas. Para rehacer una sola pieza se pone su nombre al final: `python3 mitos.py 20 0 fantasma`.
 
 `estela` dice qué deja una pieza al moverse en la mesa: `t` es el tipo (`motor`, `niebla`, `fuego`, `hielo`, `nube`, `hojas`, `magia`, `burbujas`), `c` el color, `agua` si además deja espuma en el agua y `m` las bocas de los motores (`[x, y, radio]` en casillas desde el centro de la pieza). Los dibujos de cada tipo están en `ESTI`, dentro de `index.html`.
+
+## Robots gigantes
+
+`3d/robot.py` tiene los modelos completos, con brazos y piernas que se mueven. `python3 robot.py 40 150` dibuja cada robot de pie y `python3 robot.py anima 16 100` dibuja en una sola hoja los 12 cuadros de caminar y los 11 de atacar. Al final, `python3 robots_lista.py` agrega todo. Para rehacer uno se pone su nombre al final (`asalto`, `asalto_b`...).
+
+`anim` dice dónde está la hoja (`f`), cómo ataca (`t`: `bala`, `canon`, `pulso`, `golpe`, `tajo`, `rayo`), cuántas casillas avanza en dos pasos (`p`) y desde qué punto y en qué cuadro dispara (`m`). La mesa lee la hoja directo de `taller/extra`.

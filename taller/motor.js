@@ -18,6 +18,8 @@ T.ponExtras=l=>{let k=0;for(const e of(l&&Array.isArray(l.piezas)?l.piezas:[]))t
     borde:Array.isArray(e.borde)?e.borde.map(l=>l.map(q=>[+q[0]||0,+q[1]||0])):null,piso:Array.isArray(e.piso)?e.piso.map(q=>[+q[0]||0,+q[1]||0]):null,
     // flota: balsa que se mueve; velas: la misma pieza con las velas abiertas, para cuando navega
     flota:!!e.flota,velas:e.velas&&typeof e.velas.n==='string'?{n:e.velas.n,ox:+e.velas.ox||0,oy:+e.velas.oy||0,palos:(Array.isArray(e.velas.palos)?e.velas.palos:[]).map(q=>[+q[0]||0,+q[1]||1])}:null,
+    // anim: hoja con los cuadros de caminar y atacar (robots)
+    anim:e.anim&&/^robot_[a-z_]{2,40}_an(-\d+)?\.webp$/.test(e.anim.f)?e.anim:null,
     // estela: lo que deja al moverse (motor, niebla, fuego...), color y bocas de los motores [x,y,radio]
     estela:e.estela&&/^[a-z]{3,12}$/.test(e.estela.t)?{t:e.estela.t,c:/^\d+,\d+,\d+$/.test(e.estela.c)?e.estela.c:'160,210,255',ag:e.estela.agua?1:0,m:(Array.isArray(e.estela.m)?e.estela.m:[]).slice(0,8).map(q=>[+q[0]||0,+q[1]||0,+q[2]||.4])}:null};
   if(e.suelo)T.S[e.id]=[Math.round(e.w),-1];else T.P[e.id]=['x:'+e.id,0,0,e.px[0],e.px[1],e.w,e.h,-1];k++}catch(x){console.warn('extra',e&&e.id,x)}return k};
@@ -486,7 +488,7 @@ function listaSueltos(SL,tipos,lu){const E=T.E,R=v=>Math.round(v*1000)/1000;let 
   for(const[z,,,id,o]of l){const[w,h]=T.medida(o.n),m=margen(o.n),W=w+2*m,H=h+2*m,area=w*h*o.s*o.s,peq=Math.max(w,h)*o.s<.75&&z>=1;let e=null;if(peq)for(let i=gr.length-1;i>=0&&!e;i--)if(gr[i][2]>area*1.6&&sobreO(gr[i][1],o.x,o.y))e=gr[i][0];if(!peq||!e)gr.push([id,o,area]);const bq=tr.get(id);if(bq&&SL.has(bq)&&(!e||tr.get(e)!==bq))e=bq;
     const t=tipos[id],q=T.luz(o.n);let lt=0;if(q){const r=q[1]*1.35*Math.sqrt(o.s);if(!lz.some(a=>!a[3]&&a[2]>=r*.95&&Math.hypot(a[0]-o.x,a[1]-o.y)<.9)&&lz.length<60){lt=R(r);lz.push([o.x,o.y,r])}}
     const a=ABRE(o.n);let ab=null;if(a){const[aw,ah]=T.medida(a),am=margen(a),kk=w/aw;ab={n:a,w:R((aw+2*am)*kk/W),h:R((ah+2*am)*kk/H)}}
-    const X=T.X[o.n],sg=o.f?-1:1,ca={};if(t==='casco'){ca.bo=X.borde.map(l=>simple(l,.03).flatMap(p=>[R(sg*p[0]/W),R(p[1]/H)]));ca.pi=simple(X.piso,.03).map(p=>[R(sg*p[0]/W),R(p[1]/H)])}if(T.esBarco(o.n)){ca.bar=1;const es=X.estela;if(es)ca.es={t:es.t,c:es.c,ag:es.ag,m:es.m.map(q=>[R(sg*q[0]/W),R(q[1]/H),R(q[2]/W)])}}if(bq&&SL.has(bq))ca.bq=bq;if(X&&X.velas&&T.P[X.velas.n]){const v=X.velas,[vw,vh]=T.medida(v.n),vm=margen(v.n);ca.vel={n:v.n,w:R((vw+2*vm)/W),h:R((vh+2*vm)/H),x:R(sg*v.ox/W),y:R(v.oy/H),pa:v.palos.map(p=>o.f?[R(-(p[0]+p[1])/W),R(p[1]/W),1]:[R(p[0]/W),R(p[1]/W),0])}}
+    const X=T.X[o.n],sg=o.f?-1:1,ca={};if(X&&X.anim)ca.an={...X.anim,W:R(W),n:E.noche||0,fl:o.f?1:0};if(t==='casco'){ca.bo=X.borde.map(l=>simple(l,.03).flatMap(p=>[R(sg*p[0]/W),R(p[1]/H)]));ca.pi=simple(X.piso,.03).map(p=>[R(sg*p[0]/W),R(p[1]/H)])}if(T.esBarco(o.n)){ca.bar=1;const es=X.estela;if(es)ca.es={t:es.t,c:es.c,ag:es.ag,m:es.m.map(q=>[R(sg*q[0]/W),R(q[1]/H),R(q[2]/W)])}}if(bq&&SL.has(bq))ca.bq=bq;if(X&&X.velas&&T.P[X.velas.n]){const v=X.velas,[vw,vh]=T.medida(v.n),vm=margen(v.n);ca.vel={n:v.n,w:R((vw+2*vm)/W),h:R((vh+2*vm)/H),x:R(sg*v.ox/W),y:R(v.oy/H),pa:v.palos.map(p=>o.f?[R(-(p[0]+p[1])/W),R(p[1]/W),1]:[R(p[0]/W),R(p[1]/W),0])}}
     sal.push({...ca,i:id,n:o.n,f:o.f?1:0,nm:nomSuelto(o.n),x:R(o.x),y:R(o.y),r:o.r||0,w:R(W*o.s),h:R(H*o.s),lt,cq:t==='casco'?'barco':t==='puente'?'puente':t==='tope'||t==='muro'?'limit':t==='dificil'?'rough':null,pol:t?contorno(o.n).map(p=>[R((o.f?-1:1)*p[0]*w/W),R(p[1]*h/H)]):[],e,peq,ab})}
   return sal}
 if(typeof window!=='undefined')window.T=T;
