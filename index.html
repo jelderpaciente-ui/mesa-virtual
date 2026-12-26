@@ -2653,13 +2653,15 @@ button:active:not(:disabled){transform:scale(.97)}
     outQ.clear();
     if (!conns.size) return;
     // el valor se lee al enviar: siempre sale el ultimo
+    const nn = turno++;
     for (const e of q) {
       const d = (store[e.col] || {})[e.id];
-      e.m = { t: "chg", col: e.col, id: e.id, op: d ? "set" : "delete", data: d || null };
+      e.m = { t: "chg", col: e.col, id: e.id, op: d ? "set" : "delete", data: d || null, n: nn };
       if (d && e.f) {
         const p = {};
         for (const c of e.f) if (d[c] !== void 0) p[c] = d[c];
-        e.u = { t: "chg", col: e.col, id: e.id, op: "u", data: p };
+        e.u = { t: "chg", col: e.col, id: e.id, op: "u", data: p, n: nn };
+        e.rap = !d.bar && soloPos(p);
       }
     }
     for (const [pk, c] of conns) {
@@ -2669,6 +2671,7 @@ button:active:not(:disabled){transform:scale(.97)}
         if (e.fogKey && !c.fogs.has(e.fogKey)) continue;
         if (e.dmOnly && !c.dm) continue;
         l.push(c.pv && e.u || e.m);
+        if (c.pv && e.rap) enviaRap(c.conn, e.u);
       }
       if (l.length === 1) send(c.conn, l[0]);
       else if (l.length) send(c.conn, { t: "batch", l });
@@ -2717,6 +2720,46 @@ button:active:not(:disabled){transform:scale(.97)}
     } catch (e) {
     }
   }
+  const POS = /* @__PURE__ */ new Set(["x", "y", "rot"]);
+  const soloPos = (d) => {
+    const k = Object.keys(d);
+    return k.length > 0 && k.every((q) => POS.has(q));
+  };
+  let turno = 1;
+  function tuboRap(conn, llega) {
+    try {
+      const dc = conn.peerConnection.createDataChannel("rap", { negotiated: true, id: 78, ordered: false, maxRetransmits: 0 });
+      dc.onmessage = (e) => {
+        try {
+          llega(JSON.parse(e.data));
+        } catch (er) {
+          console.warn("rap", er);
+        }
+      };
+      conn.rap = dc;
+    } catch (e) {
+    }
+  }
+  function enviaRap(conn, m) {
+    const dc = conn.rap;
+    if (!dc || dc.readyState !== "open" || dc.bufferedAmount > 32768) return;
+    try {
+      dc.send(JSON.stringify(m));
+    } catch (e) {
+    }
+  }
+  /* quita la posicion si ya llego una mas nueva por el canal rapido */
+  function alDia(vistos, k, n, d) {
+    if (!n || !d || !("x" in d || "y" in d || "rot" in d)) return d;
+    if (n > (vistos.get(k) || 0)) {
+      vistos.set(k, n);
+      return d;
+    }
+    const o = { ...d };
+    for (const q of POS) delete o[q];
+    return o;
+  }
+  const vistosC = /* @__PURE__ */ new Map();
   function enviaImg(conn, m) {
     const dc = conn.img;
     if (!dc || dc.readyState !== "open" || !m.buf) return send(conn, m);
@@ -2833,7 +2876,9 @@ button:active:not(:disabled){transform:scale(.97)}
         e.code = "unavailable";
         rej(e);
       }, 15e3) });
-      send(hostConn, { t: "w", r, ...w });
+      const n = turno++, [col, id] = colOf(w.path), o = (store[col] || {})[id];
+      if (w.op === "update" && w.data && soloPos(w.data) && o && !o.bar) enviaRap(hostConn, { t: "w", n, ...w });
+      send(hostConn, { t: "w", r, n, ...w });
     });
   }
   let hostPas = false;
@@ -3052,6 +3097,12 @@ button:active:not(:disabled){transform:scale(.97)}
     if (m.t === "hello") {
       if (!m.v2) return;
       info.pv = !!m.pv;
+      if (info.pv && !conn.rap) {
+        info.vistos = /* @__PURE__ */ new Map();
+        tuboRap(conn, (x) => {
+          if (info.ok && x && x.t === "w" && x.op === "update" && typeof x.path === "string" && x.data && soloPos(x.data) && Object.values(x.data).every(Number.isFinite)) hostMsg(info, { t: "w", op: "update", path: x.path, data: x.data, n: x.n });
+        });
+      }
       if (info.pv && !conn.img) tuboImg(conn, (x) => info.ok && hostMsg(info, x));
       const nom = nomLimpio(m.nom), k = nomLlave(nom);
       if (!k) return no("nombre");
@@ -3215,6 +3266,15 @@ button:active:not(:disabled){transform:scale(.97)}
     if (m.t === "w") {
       const [col, id] = colOf(m.path);
       let err = null;
+      if (m.op === "update" && m.n && info.vistos && (store[col] || {})[id]) {
+        const k = col + "/" + id, v0 = info.vistos.get(k), d = alDia(info.vistos, k, m.n, m.data);
+        if (!Object.keys(d).length) {
+          if (m.r) send(conn, { t: "ack", r: m.r });
+          return;
+        }
+        m.data = d;
+        m.v0 = v0 || 0;
+      }
       const ob0 = col === "npcs" && !info.dm && m.op === "update" && m.data && store.npcs && store.npcs[id];
       const mueble = !!(ob0 && ob0.kind === "obj" && ob0.mv && !ob0.lk && !ob0.hid && Object.keys(m.data).length && Object.keys(m.data).every((q) => (q === "x" || q === "y") && Number.isFinite(m.data[q])));
       if (isOwnPath(col) || privada(col) || !(info.dm || rules.ok(col) || mueble)) err = "invalid_argument";
@@ -3231,6 +3291,9 @@ button:active:not(:disabled){transform:scale(.97)}
           err = e.code || "invalid_argument";
         }
       }
+      // un cambio rechazado por el canal rapido no cuenta: contesta la copia segura
+      if (err && "v0" in m) info.vistos.set(col + "/" + id, m.v0);
+      if (!m.r) return;
       send(conn, { t: "ack", r: m.r, err });
       const dv = err && !isOwnPath(col) && !privada(col) && READ_ALL.includes(col) && (store[col] || {})[id];
       if (dv && (col !== "fogs" || info.fogs.has(id))) send(conn, { t: "chg", col, id, op: "set", data: dv });
@@ -3437,6 +3500,9 @@ button:active:not(:disabled){transform:scale(.97)}
           c.on("open", () => {
             clearTimeout(timeout);
             myPeerKey = peer.id;
+            tuboRap(c, (m) => {
+              if (gotInit && m && m.t === "chg" && m.op === "u" && READ_ALL.includes(m.col) && m.data && soloPos(m.data)) clientMsg(m);
+            });
             tuboImg(c, (m) => clientMsg(m, () => {
             }));
             send(c, { t: "hello", v2: 1, pv: 1, nom: cred.nom });
@@ -3515,6 +3581,7 @@ button:active:not(:disabled){transform:scale(.97)}
       myPeerKey = m.you || myPeerKey;
       if (m.uid) myId = m.uid;
       hostPas = !!m.pas;
+      vistosC.clear();
       for (const id of assetWait.keys()) {
         assetParts.delete(id);
         send(hostConn, { t: "getasset", id });
@@ -3559,7 +3626,9 @@ button:active:not(:disabled){transform:scale(.97)}
       } else {
         const had = m.id in c;
         if (m.op === "u" && !had) return;
-        c[m.id] = m.op === "u" ? { ...c[m.id], ...m.data } : m.data;
+        const d = alDia(vistosC, m.col + "/" + m.id, m.n, m.data);
+        if (m.op === "u" && !Object.keys(d).length) return;
+        c[m.id] = m.op === "u" || had && d !== m.data ? { ...m.op === "u" ? c[m.id] : { ...d, x: c[m.id].x, y: c[m.id].y, ...c[m.id].rot === void 0 ? {} : { rot: c[m.id].rot } }, ...d } : m.data;
         notify(m.col, had ? "modified" : "added", m.id, c[m.id]);
       }
       return;
