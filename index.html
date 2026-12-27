@@ -55,7 +55,7 @@ button.sm{padding:2px 7px;font-size:11px}
 #ctx hr{border:0;border-top:1px solid var(--bd);margin:3px 0}
 #toast{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);background:#211a13f2;border:1px solid var(--ac);border-radius:10px;padding:8px 14px;font-size:15px;pointer-events:none;opacity:0;transition:opacity .25s;max-width:90%;text-align:center}
 #toast.show{opacity:1}
-#empty{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:20px}
+#empty .box{pointer-events:auto}#empty{pointer-events:none;position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:20px}
 #empty.show{display:flex}
 #empty .box{background:var(--pn);border:1px solid var(--bd);border-radius:12px;padding:22px 26px;max-width:420px}
 #empty h2{margin:0 0 6px;font:600 20px Georgia,serif;color:var(--ac)}
@@ -2483,7 +2483,87 @@ button:active:not(:disabled){transform:scale(.97)}
     }
     pendGuarda();
   }
-  const PEER_OPTS = window.__PEER_OPTS || { config: { iceServers: [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }, { urls: "stun:global.stun.twilio.com:3478" }] } };
+  // relevos: si dos redes no se pueden ver directo, los datos (cifrados) pasan por uno de estos
+  const RELEVOS = [
+    { urls: ["turn:eu-0.turn.peerjs.com:3478", "turn:us-0.turn.peerjs.com:3478"], username: "peerjs", credential: "peerjsp" },
+    { urls: ["turn:openrelay.metered.ca:80", "turn:openrelay.metered.ca:443?transport=tcp"], username: "openrelayproject", credential: "openrelayproject" },
+    { urls: ["turn:freestun.net:3478", "turns:freestun.net:5350"], username: "free", credential: "free" }
+  ];
+  const PEER_OPTS = window.__PEER_OPTS || { config: { iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }, ...RELEVOS], sdpSemantics: "unified-plan" } };
+  /* El navegador frena los relojes de una pestana escondida; un trabajador aparte no. Asi la mesa sigue visible mientras el DM manda el enlace. */
+  let vigia = null;
+  function vigila() {
+    if (vigia) return;
+    let u = Date.now();
+    const mira = () => {
+      const n = Date.now(), durmio = n - u > 25e3;
+      u = n;
+      if (role !== "host" || !peer || peer.destroyed) return;
+      try {
+        if (durmio && peer.open) return peer.disconnect();
+        if (peer.disconnected) peer.reconnect();
+        else if (peer.open && peer.socket) peer.socket.send({ type: "HEARTBEAT" });
+      } catch (e) {
+      }
+    };
+    try {
+      vigia = new Worker(URL.createObjectURL(new Blob(["setInterval(()=>postMessage(0),6000)"], { type: "text/javascript" })));
+      vigia.onmessage = mira;
+    } catch (e) {
+      vigia = setInterval(mira, 6e3);
+    }
+    addEventListener("online", mira);
+    document.addEventListener("visibilitychange", mira);
+  }
+  /* Prueba paso a paso; di(texto, bien) va contando. */
+  async function pruebaRed(di) {
+    const espera = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), ms))]);
+    if (!window.RTCPeerConnection) return di("Este navegador no sirve para la mesa. Usa Chrome, Edge o Firefox actualizado.", false);
+    let p = null;
+    const srv = await espera(new Promise((r) => {
+      p = new Peer(void 0, PEER_OPTS);
+      p.on("open", () => r(true));
+      p.on("error", () => r(false));
+    }), 12e3);
+    try {
+      p.destroy();
+    } catch (e) {
+    }
+    di(srv ? "Llegas al servicio que encuentra las mesas." : "No llegas al servicio que encuentra las mesas. Prueba con otra red o quita el bloqueador o la VPN.", !!srv);
+    // un tubo de verdad entre dos puntas, obligado o no a pasar por el relevo
+    const tubo = async (cfg, ms) => {
+      const a = new RTCPeerConnection(cfg), b = new RTCPeerConnection(cfg), tipos = /* @__PURE__ */ new Set();
+      const v = (de, a2) => de.onicecandidate = (e) => {
+        if (!e.candidate) return;
+        const t = / typ (\w+)/.exec(e.candidate.candidate);
+        if (t) tipos.add(t[1]);
+        a2.addIceCandidate(e.candidate).catch(() => {
+        });
+      };
+      v(a, b);
+      v(b, a);
+      const c = a.createDataChannel("x"), ya = new Promise((r) => {
+        b.ondatachannel = (e) => e.channel.onmessage = () => r(true);
+        c.onopen = () => c.send("hola");
+      });
+      try {
+        await a.setLocalDescription(await a.createOffer());
+        await b.setRemoteDescription(a.localDescription);
+        await b.setLocalDescription(await b.createAnswer());
+        await a.setRemoteDescription(b.localDescription);
+      } catch (e) {
+      }
+      const ok = !!await espera(ya, ms);
+      a.close();
+      b.close();
+      return { ok, tipos };
+    };
+    const D = await tubo({ iceServers: PEER_OPTS.config.iceServers.filter((s2) => !s2.username) }, 9e3);
+    di(D.tipos.has("srflx") ? "Tu red permite la conexi\xF3n directa en la mayor\xEDa de los casos." : "Tu red no deja la conexi\xF3n directa: vas a necesitar un relevo.", D.tipos.has("srflx"));
+    const l = await Promise.all(RELEVOS.map((q) => tubo({ iceServers: [q], iceTransportPolicy: "relay" }, 12e3))), n = l.filter((q) => q.ok).length;
+    di(n ? "Relevos que te funcionan: " + n + " de " + RELEVOS.length + " (" + l.map((q, i2) => q.ok ? i2 + 1 : "").filter(Boolean).join(", ") + ")." : "Ning\xFAn relevo te funciona desde esta red.", n > 0);
+    di(!srv ? "Con esta red no podr\xE1s entrar." : D.tipos.has("srflx") || n ? "Tu conexi\xF3n sirve. Si aun as\xED no entras, revisa el c\xF3digo y pide al DM que recargue su mesa." : "Esta red bloquea la mesa. Cambia de datos a WiFi, o al rev\xE9s, y prueba otra vez.", !!srv && (D.tipos.has("srflx") || n > 0));
+  }
   const CODE_RE = /^[a-z0-9-]{4,40}$/;
   let role = null;
   let peer = null, hostConn = null, connected = false;
@@ -2561,8 +2641,9 @@ button:active:not(:disabled){transform:scale(.97)}
   function persist(path, data) {
     if (!idb) return;
     dirtyDocs.set(path, data);
-    clearTimeout(flushT);
+    if (flushT) return;
     flushT = setTimeout(() => {
+      flushT = 0;
       const m = new Map(dirtyDocs);
       dirtyDocs.clear();
       try {
@@ -3015,19 +3096,22 @@ button:active:not(:disabled){transform:scale(.97)}
       peer.on("error", (e) => {
         rej(e);
       });
-      peer.on("open", () => {
+      peer.once("open", () => {
         myPeerKey = code;
         role = "host";
         roomCode = code;
         loadDMs(code);
         peer.removeAllListeners("error");
         peer.on("error", (e) => console.warn("peer", e));
+        vigila();
         peer.on("disconnected", () => {
           setConn(false);
-          try {
-            peer.reconnect();
-          } catch (e) {
-          }
+          setTimeout(() => {
+            try {
+              if (peer.disconnected && !peer.destroyed) peer.reconnect();
+            } catch (e) {
+            }
+          }, 700);
         });
         peer.on("open", () => setConn(true));
         peer.on("connection", onClient);
@@ -3168,6 +3252,7 @@ button:active:not(:disabled){transform:scale(.97)}
     info.ok = true;
     applyLocal("cuentas", info.cta, "update", { ult: Date.now() });
     conns.set(conn.peer, info);
+    if (window.__entro) setTimeout(window.__entro, 1200, a.nom);
     peersMap.set(conn.peer, { presence: {} });
     send(conn, { t: "init", pas: 1, uid: a.id, nom: a.nom, nueva, mis: store["jug/" + a.id] || {}, data: snapshotFor(info.dm), dm: info.dm, dms: dmList(), you: conn.peer, peers: [...peersMap].map(([peer2, v]) => ({ peer: peer2, presence: v.presence })) });
     firePeers();
@@ -3480,10 +3565,29 @@ button:active:not(:disabled){transform:scale(.97)}
         if (!done) {
           done = true;
           rej(e);
-        } else console.warn("peer", e);
+        } else {
+          console.warn("peer", e);
+          if (e && e.type === "peer-unavailable" && !connected) insiste();
+        }
       });
-      peer.on("open", () => {
+      let insiste = () => {
+      };
+      peer.once("open", () => {
         role = "client";
+        // si se pierde al DM, se le busca hasta que vuelva
+        insiste = () => {
+          clearTimeout(timer);
+          timer = setTimeout(() => {
+            if (kickedFlag || connected || peer.destroyed) return;
+            try {
+              if (peer.disconnected) peer.reconnect();
+              if (!peer.open) return insiste();
+              connect();
+            } catch (e) {
+              insiste();
+            }
+          }, 3e3);
+        };
         const connect = () => {
           const c = peer.connect(PRU + code, { reliable: true });
           hostConn = c;
@@ -3494,9 +3598,24 @@ button:active:not(:disabled){transform:scale(.97)}
                 c.close();
               } catch (e) {
               }
-              rej(new Error("timeout"));
+              const q = c.peerConnection && c.peerConnection.iceConnectionState;
+              rej(Object.assign(new Error("timeout"), { type: q === "checking" || q === "failed" || q === "disconnected" ? "red" : "callado" }));
+            } else if (hostConn === c && !c.open) {
+              hostConn = null;
+              try {
+                c.close();
+              } catch (e) {
+              }
+              insiste();
             }
           }, 2e4);
+          c.on("iceStateChanged", (q) => {
+            if (q === "failed" && !done) {
+              clearTimeout(timeout);
+              done = true;
+              rej(Object.assign(new Error("ice"), { type: "red" }));
+            }
+          });
           c.on("open", () => {
             clearTimeout(timeout);
             myPeerKey = peer.id;
@@ -3510,7 +3629,7 @@ button:active:not(:disabled){transform:scale(.97)}
               if (!done) {
                 done = true;
                 hostConn = null;
-                rej(new Error("el DM no responde"));
+                rej(Object.assign(new Error("el DM no responde"), { type: "callado" }));
               }
             }, 2e4);
             c.on("data", () => clearTimeout(callado));
@@ -3549,25 +3668,19 @@ button:active:not(:disabled){transform:scale(.97)}
             if (hostConn !== c || kickedFlag) return;
             setConn(false);
             gotInit = false;
-            if (done) {
-              clearTimeout(timer);
-              timer = setTimeout(() => {
-                try {
-                  connect();
-                } catch (e) {
-                }
-              }, 3e3);
-            }
+            if (done) insiste();
           };
           c.on("close", lost);
           c.on("error", lost);
         };
         connect();
         peer.on("disconnected", () => {
-          try {
-            peer.reconnect();
-          } catch (e) {
-          }
+          setTimeout(() => {
+            try {
+              if (peer && peer.disconnected && !peer.destroyed) peer.reconnect();
+            } catch (e) {
+            }
+          }, 1500);
         });
       });
     });
@@ -3765,8 +3878,26 @@ button:active:not(:disabled){transform:scale(.97)}
 <button id="lbGo" class="on">Entrar a la mesa</button>
 <p style="font-size:13px">\xBFPrimera vez? Pon un nombre e inventa una contrase\xF1a. Con ese nombre y esa contrase\xF1a recuperas tus fichas y tu biblioteca desde cualquier equipo. No uses la de tu correo.</p></section>
 <p id="lbMsg" class="err" role="status"></p>
+<details id="lbPrT" style="margin:2px 0 10px"><summary style="cursor:pointer;color:#a8987e">\xBFNo puedes entrar?</summary><button id="lbPr" type="button" style="margin:8px 0 4px">Probar mi conexi\xF3n</button><div id="lbPrR" aria-live="polite" style="font-size:13px;line-height:1.5"></div></details>
 <small>Necesitas internet. Si el DM cierra su pesta\xF1a, la mesa se apaga para todos (sus datos se guardan y vuelven al reabrirla).</small></div>`;
       document.body.append(el);
+      el.querySelector("#lbPr").onclick = async (ev) => {
+        const b = ev.currentTarget, o = el.querySelector("#lbPrR");
+        b.disabled = true;
+        b.textContent = "Probando\u2026 (unos 30 segundos)";
+        o.textContent = "";
+        try {
+          await pruebaRed((t, bien) => {
+            const d = document.createElement("div");
+            d.textContent = (bien ? "\u2705 " : "\u26A0\uFE0F ") + t;
+            o.append(d);
+          });
+        } catch (e) {
+          o.append("La prueba fall\xF3: " + (e && e.message || e));
+        }
+        b.disabled = false;
+        b.textContent = "Probar otra vez";
+      };
       const $ = (s) => el.querySelector(s), msg = (t) => {
         $("#lbMsg").textContent = t;
       };
@@ -3942,7 +4073,21 @@ button:active:not(:disabled){transform:scale(.97)}
         try {
           idb = await idbOpen("vtt-jugador");
           await idbLoad();
-          await clientStart(code);
+          for (let v = 1; ; v++) {
+            try {
+              await clientStart(code);
+              break;
+            } catch (e) {
+              if (v >= 3 || !e || !["peer-unavailable", "red", "callado", "network", "socket-error", "server-error"].includes(e.type)) throw e;
+              try {
+                peer && peer.destroy();
+              } catch (er) {
+              }
+              peer = hostConn = null;
+              msg("Todav\xEDa no conecta. Probando otra vez (" + (v + 1) + " de 3)\u2026");
+              await new Promise((r2) => setTimeout(r2, 2500));
+            }
+          }
           cred.clave = cred.nuevo = null;
           if (!rec) lsQuita(sesK(code));
           guardaSesion(code, { nom: cred.nom, s: cred.s, i: cred.i, k: cred.k }, rec);
@@ -3965,7 +4110,9 @@ button:active:not(:disabled){transform:scale(.97)}
             if (e.c === "clave" || e.c === "cambio") $("#lbPw").select();
             return;
           }
-          msg(e && e.type === "peer-unavailable" ? "No encuentro esa mesa. Revisa el c\xF3digo y que el DM tenga su mesa abierta." : "No se pudo conectar (" + (e && (e.type || e.message) || "error") + "). Revisa el c\xF3digo, tu internet y que el DM est\xE9 dentro.");
+          const t = e && e.type;
+          msg(t === "peer-unavailable" ? "No encuentro la mesa \xAB" + code + "\xBB. Pide al DM que abra su mesa con \xABAbrir mi mesa\xBB y te pase otra vez el enlace." : t === "red" ? "Encontr\xE9 la mesa, pero tu red y la del DM no se dejan conectar. Cambia de datos a WiFi, o al rev\xE9s, y prueba otra vez." : t === "callado" ? "La mesa del DM no contesta. P\xEDdele que recargue su p\xE1gina y la vuelva a abrir." : t === "network" || t === "socket-error" || t === "server-error" ? "No hay conexi\xF3n con el servicio que encuentra las mesas. Revisa tu internet." : "No se pudo conectar (" + (e && (t || e.message) || "error") + ").");
+          $("#lbPrT").open = true;
         }
       };
       if (ses0 && q.get("auto") !== "0") setTimeout(() => {
@@ -14319,14 +14466,17 @@ function syncUI() {
   syncScenePane();
   syncTable();
 }
+window.__entro = (n) => {
+  if (S.scenes.size && [...S.scenes.values()].every((m) => m.hid)) toast("\u{1F648} " + (str(n, 24) || "Un jugador") + " ya entr\xF3, pero no ve nada: todos tus mapas est\xE1n ocultos. Clic derecho en un mapa, \xABMostrar a los jugadores\xBB.", 12e3);
+};
 function syncEmpty() {
   const e = $("#empty");
-  const show = (loaded || !db) && !S.scenes.size && !L.toks.length && !L.bg.length;
+  const ocu = !isDM() && S.scenes.size > 0 && [...S.scenes.values()].every((m) => m.hid), show = ocu || (loaded || !db) && !S.scenes.size && !L.toks.length && !L.bg.length;
   e.classList.toggle("show", show);
   if (!show) return;
-  if (!sig("empty", [isDM()])) return;
+  if (!sig("empty", [isDM(), ocu])) return;
   $("#emptyT").textContent = isDM() ? "Prepara tu tablero" : "Esperando al DM\u2026";
-  $("#emptyP").textContent = isDM() ? "Sube tus mapas (puedes elegir muchos a la vez). Quedar\xE1n todos juntos en un mismo tablero y t\xFA los acomodas." : "Cuando el DM suba los mapas, aparecer\xE1n aqu\xED. Mientras, puedes crear tu personaje en el panel.";
+  $("#emptyP").textContent = isDM() ? "Sube tus mapas (puedes elegir muchos a la vez). Quedar\xE1n todos juntos en un mismo tablero y t\xFA los acomodas." : ocu ? "Ya entraste. El DM tiene los mapas ocultos: cuando muestre uno, aparecer\xE1 aqu\xED." : "Cuando el DM suba los mapas, aparecer\xE1n aqu\xED. Mientras, puedes crear tu personaje en el panel.";
   const b = $("#emptyB");
   b.textContent = "";
   if (isDM()) b.append(E("button", { class: "on", text: "\uFF0B Subir mapas", onclick: () => {
