@@ -2516,7 +2516,7 @@ button:active:not(:disabled){transform:scale(.97)}
     document.addEventListener("visibilitychange", mira);
   }
   /* Prueba paso a paso; di(texto, bien) va contando. */
-  async function pruebaRed(di) {
+  async function pruebaRed(di, code) {
     const espera = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), ms))]);
     if (!window.RTCPeerConnection) return di("Este navegador no sirve para la mesa. Usa Chrome, Edge o Firefox actualizado.", false);
     let p = null;
@@ -2525,11 +2525,38 @@ button:active:not(:disabled){transform:scale(.97)}
       p.on("open", () => r(true));
       p.on("error", () => r(false));
     }), 12e3);
+    let mesa = "";
+    if (srv && CODE_RE.test(code || "")) {
+      mesa = await espera(new Promise((r) => {
+        p.on("error", (e) => e && e.type === "peer-unavailable" && r("no"));
+        const c = p.connect(PRU + code, { reliable: true }), v = setInterval(() => {
+          const q = c && c.peerConnection;
+          if (c && c.open || q && q.remoteDescription) {
+            clearInterval(v);
+            // contesto: se le da un rato para terminar de conectar
+            let n = 0;
+            const f = setInterval(() => {
+              if (c.open || ++n > 50) {
+                clearInterval(f);
+                r(c.open ? "abre" : "contesta");
+                try {
+                  c.close();
+                } catch (e) {
+                }
+              }
+            }, 250);
+          }
+        }, 200);
+        setTimeout(() => clearInterval(v), 3e4);
+      }), 3e4) || "muda";
+    }
     try {
       p.destroy();
     } catch (e) {
     }
     di(srv ? "Llegas al servicio que encuentra las mesas." : "No llegas al servicio que encuentra las mesas. Prueba con otra red o quita el bloqueador o la VPN.", !!srv);
+    if (mesa) di({ abre: "La mesa \xAB" + code + "\xBB est\xE1 abierta y te conectas bien con el DM.", contesta: "La mesa \xAB" + code + "\xBB est\xE1 abierta y contesta, pero tu red y la del DM no se dejan conectar.", no: "La mesa \xAB" + code + "\xBB no est\xE1 abierta en este momento. El DM tiene que abrirla con \xABAbrir mi mesa\xBB.", muda: "La mesa \xAB" + code + "\xBB aparece, pero no contesta. Que el DM recargue su p\xE1gina." }[mesa], mesa === "abre");
+    if (mesa === "abre") return;
     // un tubo de verdad entre dos puntas, obligado o no a pasar por el relevo
     const tubo = async (cfg, ms) => {
       const a = new RTCPeerConnection(cfg), b = new RTCPeerConnection(cfg), tipos = /* @__PURE__ */ new Set();
@@ -3891,7 +3918,7 @@ button:active:not(:disabled){transform:scale(.97)}
             const d = document.createElement("div");
             d.textContent = (bien ? "\u2705 " : "\u26A0\uFE0F ") + t;
             o.append(d);
-          });
+          }, ((el.querySelector("#lbJoin") || {}).value || "").trim().toLowerCase());
         } catch (e) {
           o.append("La prueba fall\xF3: " + (e && e.message || e));
         }
